@@ -97,13 +97,13 @@ class Translator:
             self.after_translation()
         return n, miss
 
-    # ------------------------------------------------------------------ scripture quotes
+    # ------------------------------------------------------------------ quoted passages
     def after_translation(self) -> None:
         quotes = self.find_quotes()
         self.job.quotes = [q.__dict__ for q in quotes]
         if quotes:
             self.job.set_state("quotes")
-            self.log(f"{len(quotes)} recited passage(s) need an official translation")
+            self.log(f"{len(quotes)} quoted passage(s) need an official translation")
         else:
             self.finish()
 
@@ -143,7 +143,7 @@ class Translator:
         key = self.s.get_api_key()
         for i, p in self.quote_prompts():
             q = self.job.quote_objs()[i]
-            text = api.complete(self.s.provider, key, self.s.api_model, "You place official scripture translations into subtitles.",
+            text = api.complete(self.s.provider, key, self.s.api_model, "You place official translations of quoted passages into subtitles.",
                                 p, base=self.s.api_base)
             self._store({n: t for n, t in parse_lines(text).items() if n in q.lines})
         self.check_quotes_done()
@@ -154,7 +154,7 @@ class Translator:
         self.check_quotes_done()
 
     def leave_quotes_as_is(self) -> None:
-        """Translate the remaining marked passages with the model instead (user's choice)."""
+        """Leaves the remaining marked passages without an official text (user's choice)."""
         for n, t in self.done.items():
             if QUOTE_RE.search(t):
                 self.job.translations[str(n)] = QUOTE_RE.sub("…", t)

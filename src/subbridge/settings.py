@@ -34,7 +34,7 @@ class Settings:
     api_model: str = ""
     api_base: str = ""                  # OpenAI-compatible base URL (OpenAI, OpenRouter, Gemini, Ollama...)
     batch_lines: int = 150
-    protect_quotes: bool = True         # leave scripture recitations for official translations
+    protect_quotes: bool = False        # mark passages read word for word, to insert their official translation
     hardsub: HardsubStyle = field(default_factory=HardsubStyle)
 
     def jobs_path(self):

@@ -9,15 +9,15 @@ from .languages import name
 QUOTE_RE = re.compile(r"⟦Q:([^⟧]*)⟧")
 LINE_RE = re.compile(r"^\s*(\d+)\s*[|｜]\s?(.*)$")
 
-QUOTE_RULE = """SCRIPTURE QUOTES: when a line contains a word-for-word recitation or reading of a scripture verse
-(for example the Quran, read in Arabic or from a translation, presented as the verse itself),
-do NOT translate the quoted words. Put the marker ⟦Q:REF⟧ in their place, where REF is the verse
-reference if you can tell it (like 3:59 or 3:59-63), otherwise ⟦Q:?⟧. Use the same REF on every line of
-the same passage. Translate any other words on that line normally.
-Do not use the marker for paraphrases, summaries, explanations or mere references to a verse
-("verse 64 says that we should..." in the speaker's own words): translate those normally.
-EXCEPTION: when the speaker reads someone else's translation of a verse in order to criticise or compare it,
-translate it exactly as it is read (it is not the verse itself but that translation)."""
+QUOTE_RULE = """QUOTED PASSAGES: when a line contains a word-for-word reading of a passage from a published text
+(a book, a law, a classic text...) presented as that text itself, do NOT translate the quoted words.
+Put the marker ⟦Q:REF⟧ in their place, where REF identifies the passage if you can tell it (a chapter/section
+number, an article, a title), otherwise ⟦Q:?⟧. Use the same REF on every line of the same passage.
+Translate any other words on that line normally.
+Do not use the marker for paraphrases, summaries, explanations or mere references to a passage
+(the speaker's own words): translate those normally.
+EXCEPTION: when the speaker reads someone else's translation of a passage in order to criticise or compare it,
+translate it exactly as it is read."""
 
 
 def system_prompt(target: str, rules: list[str], protect_quotes: bool) -> str:
@@ -66,10 +66,10 @@ def parse_lines(text: str) -> dict[int, str]:
 
 def quote_prompt(target: str, rules: list[str], quote_ref: str, official: str,
                  lines: list[tuple[int, str, str]]) -> str:
-    """Asks the model to spread an official verse translation over the subtitle lines that hold it."""
+    """Asks the model to spread an official translation of a quoted passage over the subtitle lines that hold it."""
     r = "\n".join(f"- {x}" for x in rules)
     body = "\n".join(f"{n}|SOURCE: {s}\n{n}|CURRENT: {t}" for n, s, t in lines)
-    return f"""Some {name(target)} subtitle lines contain the marker ⟦Q:{quote_ref}⟧ where a scripture passage is recited.
+    return f"""Some {name(target)} subtitle lines contain the marker ⟦Q:{quote_ref}⟧ where a passage is read word for word.
 Here is the official {name(target)} translation of that passage, supplied by the user:
 
 <<<
@@ -79,7 +79,7 @@ Here is the official {name(target)} translation of that passage, supplied by the
 Rewrite each line below so the marker is replaced by the matching part of the official translation.
 Use the official wording exactly (do not rephrase it), split it across the lines so each line matches what
 is heard in its SOURCE line, keep the non-quoted words of CURRENT, and leave out parts of the official
-text that are not recited. Footnotes or headings in the official text are only for reference unless the
+text that are not read. Footnotes or headings in the official text are only for reference unless the
 speaker reads them.
 User rules:
 {r or '- (none)'}

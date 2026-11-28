@@ -19,34 +19,34 @@ def test_parse_lines_ignores_noise():
 
 
 def test_prompts_contain_rules_and_lines():
-    sp = system_prompt("fa", ["righteous → پرهیزکار"], True)
-    assert "Persian" in sp and "پرهیزکار" in sp and "⟦Q:" in sp
+    sp = system_prompt("fa", ["machine learning → یادگیری ماشین"], True)
+    assert "Persian" in sp and "یادگیری ماشین" in sp and "⟦Q:" in sp
     up = user_prompt([(5, "hi\nthere")], [(4, "prev", "قبلی")], "Title")
     assert "5|hi there" in up and "4|prev  =>  قبلی" in up
 
 
 def test_manual_roundtrip_and_quotes(tmp_path):
-    s = Settings()
+    s = Settings(protect_quotes=True)
     job = make_job(tmp_path)
     tr = Translator(job, s)
     parts = tr.manual_parts()
     assert len(parts) == 1 and "1|line 1" in parts[0]
-    n, miss = tr.import_manual("1|یک\n2|⟦Q:3:59⟧\n3|گفت: ⟦Q:3:59⟧\n4|چهار")
+    n, miss = tr.import_manual("1|یک\n2|⟦Q:Art. 1⟧\n3|گفت: ⟦Q:Art. 1⟧\n4|چهار")
     assert n == 4 and miss == [5, 6]
     tr.import_manual("5|پنج\n6|⟦Q:?⟧")
     assert job.state == "quotes"
     qs = job.quote_objs()
-    assert [(q.ref, q.lines) for q in qs] == [("3:59", [2, 3]), ("?", [6])]
+    assert [(q.ref, q.lines) for q in qs] == [("Art. 1", [2, 3]), ("?", [6])]
     # user gives the official text for the first one
-    job.quotes[0]["official"] = "مثال عیسی، از نظر خدا، مانند آدم است"
+    job.quotes[0]["official"] = "تمام افراد بشر آزاد به دنیا می‌آیند و از لحاظ حیثیت و حقوق با هم برابرند"
     prompts = tr.quote_prompts()
-    assert len(prompts) == 1 and "مثال عیسی" in prompts[0][1] and "2|SOURCE: line 2" in prompts[0][1]
-    tr.import_quote_answer("2|«مثال عیسی،\n3|گفت: از نظر خدا، مانند آدم است»\n9|ignored")
+    assert len(prompts) == 1 and "آزاد به دنیا" in prompts[0][1] and "2|SOURCE: line 2" in prompts[0][1]
+    tr.import_quote_answer("2|«تمام افراد بشر آزاد به دنیا می‌آیند\n3|گفت: و از لحاظ حیثیت و حقوق با هم برابرند»\n9|ignored")
     assert job.state == "quotes"            # the "?" passage still has no official text
     tr.leave_quotes_as_is()
     assert job.state == "translated"
     out = read_srt(job.target_srt)
-    assert [c.text for c in out] == ["یک", "«مثال عیسی،", "گفت: از نظر خدا، مانند آدم است»", "چهار", "پنج", "…"]
+    assert [c.text for c in out] == ["یک", "«تمام افراد بشر آزاد به دنیا می‌آیند", "گفت: و از لحاظ حیثیت و حقوق با هم برابرند»", "چهار", "پنج", "…"]
     assert not any(QUOTE_RE.search(c.text) for c in out)
 
 
