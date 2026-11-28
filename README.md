@@ -76,7 +76,7 @@ pyinstaller packaging/subbridge.spec --noconfirm
 iscc /DAppVersion=0.1.0 packaging\windows\installer.iss
 ```
 
-The installer is built by GitHub Actions (`.github/workflows/release.yml`) when a `v*` tag is pushed.
+The installer is built by GitHub Actions (`.github/workflows/release.yml`) on every push to `main` (draft release) or `v*` tag.
 
 ## Please use responsibly
 
