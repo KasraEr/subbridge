@@ -144,13 +144,120 @@ class Tools:
         self.log("deno ready")
 
     # ------------------------------------------------------------------ CUDA (NVIDIA only)
+    CUDA12_FILES = {"win32": ("cublas64_12.dll", "cublasLt64_12.dll", "cudnn64_9.dll"),
+                    "linux": ("libcublas.so.12", "libcublasLt.so.12", "libcudnn.so.9")}
+
     def cuda_ready(self) -> bool:
-        marker = paths.cuda_dir() / ".complete"
-        return marker.exists()
+        return bool(self.cuda_lib_dirs())
 
     def cuda_lib_dirs(self) -> list[str]:
         d = paths.cuda_dir()
-        return [str(d)] if (d / ".complete").exists() else []
+        if (d / ".complete").exists():
+            return [str(d)]
+        return self.find_cuda12()
+
+    def find_cuda12(self) -> list[str]:
+        """CUDA 12 cuBLAS/cuDNN that are already on this computer (a CUDA 12 toolkit, cuDNN 9, or the
+        nvidia-* pip packages inside a Python environment), so they are not downloaded a second time."""
+        need = self.CUDA12_FILES.get(self.hw.os)
+        if not need:
+            return []
+        cache = paths.cuda_dir() / "found.json"
+        if cache.exists():
+            try:
+                dirs = json.loads(cache.read_text(encoding="utf-8"))
+                if self._covers(dirs, need):
+                    return dirs
+            except Exception:
+                pass
+        found: dict[str, str] = {}
+        for d in self._cuda_candidates():
+            for f in need:
+                if f not in found and (Path(d) / f).is_file():
+                    found[f] = str(d)
+            if len(found) == len(need):
+                dirs = sorted(set(found.values()))
+                cache.write_text(json.dumps(dirs), encoding="utf-8")
+                self.log("Using CUDA 12 libraries already on this computer: " + "; ".join(dirs))
+                return dirs
+        return []
+
+    @staticmethod
+    def _covers(dirs: list[str], need) -> bool:
+        return all(any((Path(d) / f).is_file() for d in dirs) for f in need)
+
+    def _cuda_candidates(self):
+        seen = set()
+
+        def emit(p):
+            p = str(p)
+            if p and p not in seen and os.path.isdir(p):
+                seen.add(p)
+                return True
+            return False
+
+        for p in os.environ.get("PATH", "").split(os.pathsep):
+            if emit(p):
+                yield p
+        for k, v in os.environ.items():
+            if k.upper().startswith("CUDA_PATH") and v:
+                for sub in ("bin", os.path.join("bin", "x64"), "lib64"):
+                    if emit(os.path.join(v, sub)):
+                        yield os.path.join(v, sub)
+        if self.hw.os == "win32":
+            pf = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+            for b in sorted((pf / "NVIDIA GPU Computing Toolkit" / "CUDA").glob("v12*/bin")) + \
+                    sorted((pf / "NVIDIA GPU Computing Toolkit" / "CUDA").glob("v12*/bin/x64")) + \
+                    sorted((pf / "NVIDIA" / "CUDNN").glob("v9*/bin/12*")) + sorted((pf / "NVIDIA" / "CUDNN").glob("v9*/bin/12*/x64")):
+                if emit(b):
+                    yield str(b)
+        for sp in self._site_packages():
+            for b in sorted(sp.glob("nvidia/*/bin")) + sorted(sp.glob("nvidia/*/lib")):
+                if emit(b):
+                    yield str(b)
+
+    def _site_packages(self):
+        """Python environments that may hold nvidia-cublas-cu12 / nvidia-cudnn-cu12:
+        installed Pythons, and virtual environments up to three folders deep on each drive."""
+        home = Path.home()
+        globs = []
+        if self.hw.os == "win32":
+            la, ra = Path(os.environ.get("LOCALAPPDATA", home)), Path(os.environ.get("APPDATA", home))
+            globs += list(la.glob("Programs/Python/*/Lib/site-packages")) + list(la.glob("Python/*/Lib/site-packages"))
+            globs += list(ra.glob("Python/*/site-packages"))
+            roots = [Path(f"{c}:\\") for c in "CDEFGH" if Path(f"{c}:\\").exists()] + [home]
+            sp_rel = Path("Lib") / "site-packages"
+        else:
+            globs += list(home.glob(".local/lib/python3*/site-packages"))
+            roots = [home]
+            sp_rel = None
+        for g in globs:
+            yield g
+        skip = {"windows", "program files", "program files (x86)", "programdata", "$recycle.bin", "system volume information",
+                "appdata", "node_modules", "library", "proc", "sys", "usr"}
+
+        def walk(d: Path, depth: int):
+            try:
+                entries = list(os.scandir(d))
+            except OSError:
+                return
+            for e in entries:
+                try:
+                    if not e.is_dir(follow_symlinks=False) or e.name.lower() in skip:
+                        continue
+                except OSError:
+                    continue
+                p = Path(e.path)
+                if (p / "pyvenv.cfg").is_file():
+                    if sp_rel:
+                        yield p / sp_rel
+                    else:
+                        yield from p.glob("lib/python3*/site-packages")
+                elif depth > 1 and not e.name.startswith("$"):
+                    yield from walk(p, depth - 1)
+
+        for r in roots:
+            yield from walk(r, 3)
 
     def install_cuda(self) -> None:
         """Downloads NVIDIA's cuBLAS/cuDNN (CUDA 12) wheels from PyPI and keeps only the libraries.
