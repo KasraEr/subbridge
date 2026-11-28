@@ -1,0 +1,6 @@
+# Translation rules. One rule per line; lines starting with # are ignored.
+# Add your own: preferred terms, names, tone.
+Write natural, fluent text as an educated native speaker would; translate meaning, not word by word.
+Keep people's names and place names in their usual spelling in the target language.
+Keep the speaker's tone: a lecture stays a lecture, a joke stays a joke.
+Each subtitle line must be translated on its own line, but may continue a sentence started on the previous line.

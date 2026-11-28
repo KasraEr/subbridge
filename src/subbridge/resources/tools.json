@@ -1,0 +1,48 @@
+{
+  "_comment": "Download sources for the helper tools. Edit here if a link moves; no code change needed.",
+  "yt-dlp": {
+    "win32": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
+    "darwin": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos",
+    "linux": "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
+  },
+  "deno": {
+    "win32-x86_64": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip",
+    "darwin-arm64": "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip",
+    "darwin-x86_64": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-apple-darwin.zip",
+    "linux-x86_64": "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip",
+    "linux-arm64": "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-unknown-linux-gnu.zip"
+  },
+  "ffmpeg": {
+    "win32": [
+      {"url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+       "files": ["bin/ffmpeg.exe", "bin/ffprobe.exe"]}
+    ],
+    "darwin": [
+      {"url": "https://evermeet.cx/ffmpeg/getrelease/zip", "files": ["ffmpeg"], "archive": "ffmpeg.zip"},
+      {"url": "https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip", "files": ["ffprobe"], "archive": "ffprobe.zip"}
+    ],
+    "linux": [
+      {"url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz",
+       "files": ["bin/ffmpeg", "bin/ffprobe"]}
+    ]
+  },
+  "cuda_wheels": [
+    {"name": "nvidia-cublas-cu12", "major": ""},
+    {"name": "nvidia-cudnn-cu12", "major": "9."},
+    {"name": "nvidia-cuda-nvrtc-cu12", "major": ""}
+  ],
+  "models": {
+    "faster-whisper": {
+      "large-v3": "Systran/faster-whisper-large-v3",
+      "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+      "medium": "Systran/faster-whisper-medium",
+      "small": "Systran/faster-whisper-small"
+    },
+    "mlx": {
+      "large-v3": "mlx-community/whisper-large-v3-mlx",
+      "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
+      "medium": "mlx-community/whisper-medium-mlx",
+      "small": "mlx-community/whisper-small-mlx"
+    }
+  }
+}

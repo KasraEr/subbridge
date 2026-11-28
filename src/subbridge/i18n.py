@@ -1,0 +1,117 @@
+"""Interface texts in English and Persian."""
+_lang = "en"
+
+T = {
+    "app_title": ("SubBridge - video subtitle translator", "SubBridge - مترجم زیرنویس ویدیو"),
+    "jobs": ("Videos", "ویدیوها"),
+    "new_job": ("+ New video", "+ ویدیوی جدید"),
+    "input_label": ("YouTube (or other) link, or a video file - you can also drag a file here",
+                    "لینک یوتیوب (یا سایت‌های دیگر)، یا فایل ویدیو - می‌توانید فایل را اینجا بکشید"),
+    "browse": ("Choose file…", "انتخاب فایل…"),
+    "name": ("Short name (optional)", "نام کوتاه (اختیاری)"),
+    "spoken": ("Spoken language", "زبان گفتار"),
+    "target": ("Translate into", "ترجمه به"),
+    "detect": ("Detect automatically", "تشخیص خودکار"),
+    "start": ("Start", "شروع"),
+    "cancel": ("Stop", "توقف"),
+    "machine": ("This computer: {}", "این کامپیوتر: {}"),
+    "settings": ("Settings", "تنظیمات"),
+    "rules": ("Translation rules", "قوانین ترجمه"),
+    "about": ("About", "درباره"),
+    "open_folder": ("Open folder", "باز کردن پوشه"),
+    "show_log": ("Details", "جزئیات"),
+    "st_new": ("Starting…", "در حال شروع…"),
+    "st_fetched": ("Video ready", "ویدیو آماده است"),
+    "st_transcribed": ("Source subtitles ready - next: translation", "متن اصلی آماده است - مرحله‌ی بعد: ترجمه"),
+    "st_translating": ("Translation in progress", "ترجمه در حال انجام"),
+    "st_quotes": ("Recited passages need their official translation", "متن‌های نقل‌شده (مثل آیه‌ها) ترجمه‌ی رسمی لازم دارند"),
+    "st_translated": ("Translated - make the final video", "ترجمه آماده است - ساخت ویدیوی نهایی"),
+    "st_done": ("Done", "تمام شد"),
+    "working": ("Working…", "در حال کار…"),
+    "tr_auto": ("Translate automatically ({})", "ترجمه‌ی خودکار ({})"),
+    "tr_manual_head": ("Manual translation with a chat (Claude, ChatGPT, …): copy each part, paste it into the chat, then paste the answer below.",
+                       "ترجمه‌ی دستی با چت (Claude، ChatGPT و…): هر بخش را کپی کنید، در چت بگذارید، و جواب را پایین بچسبانید."),
+    "part": ("Part {} of {}", "بخش {} از {}"),
+    "copy_part": ("Copy part {}", "کپی بخش {}"),
+    "copied": ("Copied to the clipboard", "کپی شد"),
+    "paste_here": ("Paste the chat's answer here (lines like  12|translation)", "جواب چت را اینجا بچسبانید (خط‌هایی مثل  12|ترجمه)"),
+    "import": ("Import answer", "ثبت جواب"),
+    "imported": ("{} lines saved; {} still missing", "{} خط ثبت شد؛ {} خط باقی مانده"),
+    "q_head": ("These passages were recited word for word (e.g. scripture). Paste the official translation of each one; "
+               "the rest of the line is already translated.",
+               "این بخش‌ها عیناً نقل شده‌اند (مثلاً آیه). ترجمه‌ی رسمی هر کدام را وارد کنید؛ بقیه‌ی خط ترجمه شده است."),
+    "q_ref": ("Reference", "مرجع"),
+    "q_time": ("Time", "زمان"),
+    "q_source": ("What is heard", "متن اصلی"),
+    "q_official": ("Official translation (paste here)", "ترجمه‌ی رسمی (اینجا بچسبانید)"),
+    "q_fill_api": ("Place them automatically", "جایگذاری خودکار"),
+    "q_copy": ("Copy prompt for the chat", "کپی متن برای چت"),
+    "q_skip": ("Let the model translate the rest", "بقیه را خود مدل ترجمه کند"),
+    "q_none": ("Fill in at least one official translation first.", "اول دست‌کم یک ترجمه‌ی رسمی وارد کنید."),
+    "make_soft": ("Video with subtitle track", "ویدیو با زیرنویس جدا"),
+    "make_hard": ("Burn subtitles into the video", "زیرنویس سوخته روی تصویر"),
+    "style": ("Subtitle style…", "ظاهر زیرنویس…"),
+    "open_srt": ("Open subtitle file", "باز کردن فایل زیرنویس"),
+    "made": ("Created: {}", "ساخته شد: {}"),
+    "error": ("Error", "خطا"),
+    "need_input": ("Enter a link or choose a file.", "یک لینک وارد کنید یا فایلی انتخاب کنید."),
+    "need_key": ("Set the API key in Settings first, or choose manual translation.",
+                 "اول کلید API را در تنظیمات وارد کنید، یا ترجمه‌ی دستی را انتخاب کنید."),
+    # settings
+    "s_general": ("General", "عمومی"),
+    "s_ui_lang": ("Interface language", "زبان برنامه"),
+    "s_restart": ("(applies after restart)", "(بعد از اجرای دوباره اعمال می‌شود)"),
+    "s_jobs_dir": ("Folder for videos", "پوشه‌ی ویدیوها"),
+    "s_recog": ("Speech recognition", "تبدیل گفتار به متن"),
+    "s_model": ("Whisper model", "مدل Whisper"),
+    "s_model_auto": ("Automatic (best for this computer)", "خودکار (بهترین برای این کامپیوتر)"),
+    "s_cleanup": ("Audio cleanup", "تمیز کردن صدا"),
+    "s_clean_off": ("Off", "خاموش"),
+    "s_clean_light": ("Light (normal videos)", "ملایم (ویدیوهای معمولی)"),
+    "s_clean_strong": ("Strong (old tapes, noisy rooms)", "قوی (نوارهای قدیمی، محیط پرنویز)"),
+    "s_translation": ("Translation", "ترجمه"),
+    "s_provider": ("Translate with", "ترجمه با"),
+    "p_manual": ("Manual: copy/paste with a chat (free)", "دستی: کپی/پیست در چت (رایگان)"),
+    "p_anthropic": ("Claude API (Anthropic)", "API کلود (Anthropic)"),
+    "p_openai": ("OpenAI-compatible API (OpenAI, OpenRouter, Gemini, Ollama…)", "API سازگار با OpenAI (OpenAI، OpenRouter، Gemini، Ollama…)"),
+    "s_key": ("API key", "کلید API"),
+    "s_api_model": ("Model (empty = default)", "مدل (خالی = پیش‌فرض)"),
+    "s_base": ("API address (OpenAI-compatible only)", "آدرس API (فقط سازگار با OpenAI)"),
+    "s_protect": ("Leave recited scripture for official translations", "آیه‌های نقل‌شده برای ترجمه‌ی رسمی کنار گذاشته شوند"),
+    "s_subs": ("Burned-in subtitles", "زیرنویس سوخته"),
+    "s_font": ("Font", "فونت"),
+    "s_size": ("Size", "اندازه"),
+    "s_text_color": ("Text color", "رنگ متن"),
+    "s_box": ("Background box", "کادر پس‌زمینه"),
+    "s_box_color": ("Box color", "رنگ کادر"),
+    "s_opacity": ("Box opacity %", "پررنگی کادر ٪"),
+    "s_margin": ("Distance from bottom", "فاصله از پایین"),
+    "save": ("Save", "ذخیره"),
+    "close": ("Close", "بستن"),
+    "rules_help": ("One rule per line. Lines starting with # are ignored. Example:  righteous → پرهیزکار",
+                   "هر خط یک قانون. خط‌هایی که با # شروع می‌شوند نادیده گرفته می‌شوند. مثال:  righteous → پرهیزکار"),
+    "about_text": (
+        "SubBridge {}\n\nTurns a video link or file into translated subtitles: existing subtitles or Whisper speech "
+        "recognition, then translation by a language model, then a video with a subtitle track or burned-in subtitles.\n\n"
+        "Only use it with videos you have the right to download, translate and share. Respect copyright and the terms "
+        "of the sites you download from.\n\nFree software (MIT license).",
+        "SubBridge {}\n\nیک لینک یا فایل ویدیو را به زیرنویس ترجمه‌شده تبدیل می‌کند: زیرنویس موجود یا تبدیل گفتار با "
+        "Whisper، بعد ترجمه با مدل زبانی، و در آخر ویدیو با زیرنویس جدا یا سوخته.\n\n"
+        "فقط برای ویدیوهایی استفاده کنید که حق دانلود، ترجمه و انتشارشان را دارید. حق نشر و قوانین سایت‌ها را رعایت کنید.\n\n"
+        "نرم‌افزار آزاد (مجوز MIT)."),
+}
+
+
+def set_lang(lang: str) -> None:
+    global _lang
+    _lang = "fa" if lang == "fa" else "en"
+
+
+def lang() -> str:
+    return _lang
+
+
+def tr(key: str, *args) -> str:
+    en, fa = T.get(key, (key, key))
+    s = fa if _lang == "fa" else en
+    return s.format(*args) if args else s

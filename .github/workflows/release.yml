@@ -1,0 +1,72 @@
+name: build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libxkbcommon0 libgl1
+      - run: pip install -e ".[dev]"
+      - run: QT_QPA_PLATFORM=offscreen pytest -q
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install . pyinstaller
+      - run: pyinstaller packaging/subbridge.spec --noconfirm
+      - name: Installer
+        shell: pwsh
+        run: |
+          $v = python -c "import sys; sys.path.insert(0,'src'); import subbridge; print(subbridge.__version__)"
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\iscc.exe" "/DAppVersion=$v" packaging\windows\installer.iss
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: "dist/*Setup.exe"}
+
+  macos:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - {runner: macos-14, arch: arm64}
+          - {runner: macos-13, arch: x86_64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install . pyinstaller
+      - run: pyinstaller packaging/subbridge.spec --noconfirm
+      - run: |
+          v=$(python -c "import sys; sys.path.insert(0,'src'); import subbridge; print(subbridge.__version__)")
+          bash packaging/macos/build_dmg.sh "$v" "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with: {name: "macos-${{ matrix.arch }}", path: "dist/*.dmg"}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: out, merge-multiple: true}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          draft: true
+          generate_release_notes: true

@@ -1,0 +1,421 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+                               QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
+                               QProgressBar, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
+                               QTabWidget, QVBoxLayout, QWidget)
+
+from .. import __version__, output
+from ..hardware import detect
+from ..i18n import tr
+from ..job import Job, list_jobs
+from ..pipeline import prepare
+from ..settings import Settings
+from ..srt import fmt_ts, read_srt
+from ..tools import Tools
+from ..translate.engine import Translator
+from ..translate.languages import LANGS, SPOKEN
+from . import worker
+from .settings_dialog import RulesDialog, SettingsDialog
+
+
+def open_path(p: Path):
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, settings: Settings):
+        super().__init__()
+        self.s = settings
+        self.job: Job | None = None
+        self.busy = None
+        self.setWindowTitle(tr("app_title"))
+        self.resize(1050, 700)
+        self.setAcceptDrops(True)
+
+        # menu
+        m = self.menuBar()
+        for key, fn in (("settings", self.open_settings), ("rules", self.open_rules), ("about", self.about)):
+            a = QAction(tr(key), self); a.triggered.connect(fn); m.addAction(a)
+
+        # left: jobs
+        left = QWidget(); ll = QVBoxLayout(left)
+        b = QPushButton(tr("new_job")); b.clicked.connect(self.show_new); ll.addWidget(b)
+        ll.addWidget(QLabel(tr("jobs")))
+        self.jobs = QListWidget(); self.jobs.itemClicked.connect(self._job_clicked); ll.addWidget(self.jobs)
+
+        # right: pages
+        self.pages = QStackedWidget()
+        self.pages.addWidget(self._new_page())
+        self.pages.addWidget(self._job_page())
+
+        split = QSplitter(); split.addWidget(left); split.addWidget(self.pages); split.setSizes([260, 790])
+        self.setCentralWidget(split)
+        self.refresh_jobs()
+
+    # ================================================================== new-job page
+    def _new_page(self) -> QWidget:
+        w = QWidget(); lay = QVBoxLayout(w)
+        lab = QLabel(tr("input_label")); lab.setWordWrap(True); lay.addWidget(lab)
+        row = QHBoxLayout()
+        self.inp = QLineEdit(); self.inp.setMinimumHeight(34); self.inp.setLayoutDirection(Qt.LeftToRight)
+        row.addWidget(self.inp)
+        b = QPushButton(tr("browse")); b.clicked.connect(self._browse); row.addWidget(b)
+        lay.addLayout(row)
+        f = QFormLayout()
+        self.name = QLineEdit(); f.addRow(tr("name"), self.name)
+        self.spoken = QComboBox()
+        for code in SPOKEN:
+            self.spoken.addItem(tr("detect") if not code else f"{LANGS[code][1]} ({code})", code)
+        self.spoken.setCurrentIndex(max(0, self.spoken.findData(self.s.spoken_lang)))
+        f.addRow(tr("spoken"), self.spoken)
+        self.target = QComboBox()
+        for code, (en, native, *_r) in LANGS.items():
+            self.target.addItem(f"{native} ({en})", code)
+        self.target.setCurrentIndex(max(0, self.target.findData(self.s.target_lang)))
+        f.addRow(tr("target"), self.target)
+        lay.addLayout(f)
+        self.start_btn = QPushButton(tr("start")); self.start_btn.setMinimumHeight(40)
+        self.start_btn.setStyleSheet("font-size:15px; font-weight:bold;")
+        self.start_btn.clicked.connect(self.start)
+        lay.addWidget(self.start_btn)
+        hw = QLabel(tr("machine", detect().describe())); hw.setStyleSheet("color:gray"); lay.addWidget(hw)
+        lay.addStretch()
+        return w
+
+    def _browse(self):
+        f, _ = QFileDialog.getOpenFileName(self, tr("browse"), str(Path.home()),
+                                           "Video/Audio (*.mp4 *.mkv *.mov *.avi *.webm *.m4v *.mp3 *.m4a *.wav *.flac *.ogg);;*")
+        if f:
+            self.inp.setText(f)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls() or e.mimeData().hasText():
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        md = e.mimeData()
+        if md.hasUrls():
+            u = md.urls()[0]
+            self.inp.setText(u.toLocalFile() if u.isLocalFile() else u.toString())
+        elif md.hasText():
+            self.inp.setText(md.text().strip())
+        self.show_new()
+
+    def show_new(self):
+        self.pages.setCurrentIndex(0)
+        self.jobs.clearSelection()
+
+    # ================================================================== job page
+    def _job_page(self) -> QWidget:
+        w = QWidget(); lay = QVBoxLayout(w)
+        self.j_title = QLabel(); self.j_title.setStyleSheet("font-size:16px; font-weight:bold;"); self.j_title.setWordWrap(True)
+        self.j_state = QLabel(); self.j_state.setWordWrap(True)
+        top = QHBoxLayout(); top.addWidget(self.j_title, 1)
+        b = QPushButton(tr("open_folder")); b.clicked.connect(lambda: self.job and open_path(self.job.path)); top.addWidget(b)
+        lay.addLayout(top); lay.addWidget(self.j_state)
+        prow = QHBoxLayout()
+        self.bar = QProgressBar(); self.bar.setTextVisible(True); prow.addWidget(self.bar, 1)
+        self.stop_btn = QPushButton(tr("cancel")); self.stop_btn.clicked.connect(self.stop); prow.addWidget(self.stop_btn)
+        lay.addLayout(prow)
+        self.bar_text = QLabel(); self.bar_text.setStyleSheet("color:gray"); lay.addWidget(self.bar_text)
+
+        self.steps = QStackedWidget(); lay.addWidget(self.steps, 1)
+        self.steps.addWidget(QWidget())                 # 0: nothing (busy)
+        self.steps.addWidget(self._translate_step())    # 1
+        self.steps.addWidget(self._quotes_step())       # 2
+        self.steps.addWidget(self._output_step())       # 3
+
+        self.logbox = QPlainTextEdit(); self.logbox.setReadOnly(True); self.logbox.setMaximumBlockCount(3000)
+        self.logbox.setLayoutDirection(Qt.LeftToRight)
+        tabs = QTabWidget(); tabs.addTab(self.logbox, tr("show_log")); tabs.setMaximumHeight(170)
+        lay.addWidget(tabs)
+        return w
+
+    def _translate_step(self) -> QWidget:
+        w = QWidget(); lay = QVBoxLayout(w)
+        self.auto_btn = QPushButton(); self.auto_btn.clicked.connect(self.translate_api); lay.addWidget(self.auto_btn)
+        self.man_head = QLabel(tr("tr_manual_head")); self.man_head.setWordWrap(True); lay.addWidget(self.man_head)
+        self.parts_row = QHBoxLayout(); lay.addLayout(self.parts_row)
+        self.paste = QPlainTextEdit(); self.paste.setPlaceholderText(tr("paste_here")); lay.addWidget(self.paste, 1)
+        b = QPushButton(tr("import")); b.clicked.connect(self.import_manual); lay.addWidget(b)
+        self.import_msg = QLabel(); lay.addWidget(self.import_msg)
+        return w
+
+    def _quotes_step(self) -> QWidget:
+        w = QWidget(); lay = QVBoxLayout(w)
+        h = QLabel(tr("q_head")); h.setWordWrap(True); lay.addWidget(h)
+        self.qtable = QTableWidget(0, 4)
+        self.qtable.setHorizontalHeaderLabels([tr("q_ref"), tr("q_time"), tr("q_source"), tr("q_official")])
+        hh = self.qtable.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents); hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.Stretch); hh.setSectionResizeMode(3, QHeaderView.Stretch)
+        self.qtable.setWordWrap(True)
+        self.qtable.setEditTriggers(QAbstractItemView.AllEditTriggers)
+        lay.addWidget(self.qtable, 2)
+        row = QHBoxLayout()
+        self.q_api = QPushButton(tr("q_fill_api")); self.q_api.clicked.connect(self.quotes_api); row.addWidget(self.q_api)
+        self.q_copy = QPushButton(tr("q_copy")); self.q_copy.clicked.connect(self.quotes_copy); row.addWidget(self.q_copy)
+        b = QPushButton(tr("q_skip")); b.clicked.connect(self.quotes_skip); row.addWidget(b)
+        lay.addLayout(row)
+        self.q_paste = QPlainTextEdit(); self.q_paste.setPlaceholderText(tr("paste_here")); self.q_paste.setMaximumHeight(130)
+        lay.addWidget(self.q_paste)
+        self.q_import = QPushButton(tr("import")); self.q_import.clicked.connect(self.quotes_import); lay.addWidget(self.q_import)
+        return w
+
+    def _output_step(self) -> QWidget:
+        w = QWidget(); lay = QVBoxLayout(w)
+        for key, fn in (("make_soft", self.make_soft), ("make_hard", self.make_hard), ("style", self.open_settings),
+                        ("open_srt", lambda: self.job and open_path(self.job.target_srt))):
+            b = QPushButton(tr(key)); b.setMinimumHeight(34); b.clicked.connect(fn); lay.addWidget(b)
+        self.out_msg = QLabel(); self.out_msg.setWordWrap(True); lay.addWidget(self.out_msg)
+        lay.addStretch()
+        return w
+
+    # ================================================================== jobs
+    def refresh_jobs(self):
+        self.jobs.clear()
+        for j in list_jobs(self.s.jobs_path()):
+            it = QListWidgetItem(f"{j.name}\n   {tr('st_' + j.state)}")
+            it.setData(Qt.UserRole, j.folder)
+            self.jobs.addItem(it)
+
+    def _job_clicked(self, item):
+        if self.busy:
+            return
+        self.open_job(Job.load(item.data(Qt.UserRole)))
+
+    def open_job(self, job: Job):
+        self.job = job
+        self.pages.setCurrentIndex(1)
+        self.j_title.setText(job.name)
+        self.logbox.setPlainText("\n".join(job.log))
+        self.show_state()
+
+    def show_state(self):
+        j = self.job
+        self.j_state.setText(tr("st_" + j.state) + (f"   ·   {j.subs_origin}" if j.subs_origin else ""))
+        busy = bool(self.busy)
+        self.stop_btn.setVisible(busy)
+        self.bar.setVisible(busy)
+        self.bar_text.setVisible(busy)
+        if busy:
+            self.steps.setCurrentIndex(0)
+        elif j.state in ("transcribed", "translating"):
+            self._fill_translate_step()
+            self.steps.setCurrentIndex(1)
+        elif j.state == "quotes":
+            self._fill_quotes()
+            self.steps.setCurrentIndex(2)
+        elif j.state in ("translated", "done"):
+            self.steps.setCurrentIndex(3)
+        else:
+            self.steps.setCurrentIndex(0)
+
+    # ================================================================== busy helpers
+    def _log(self, s: str):
+        self.logbox.appendPlainText(s)
+
+    def _progress(self, f: float, s: str):
+        if f < 0:
+            self.bar.setRange(0, 0)
+        else:
+            self.bar.setRange(0, 1000); self.bar.setValue(int(f * 1000))
+        self.bar_text.setText(s)
+
+    def _run(self, fn, *args, then=None):
+        def done(res):
+            self.busy = None
+            if isinstance(res, Job):
+                self.job = res
+            if self.job:
+                try:
+                    self.job = Job.load(self.job.folder)
+                except Exception:
+                    pass
+            self.refresh_jobs()
+            if then:
+                then(res)
+            if self.job:
+                self.open_job(self.job)
+
+        def fail(msg):
+            self.busy = None
+            QMessageBox.warning(self, tr("error"), msg)
+            self.refresh_jobs()
+            if self.job:
+                self.open_job(Job.load(self.job.folder))
+            else:
+                self.show_new()
+
+        self.busy = worker.start(self, fn, *args, on_done=done, on_fail=fail, on_log=self._log, on_progress=self._progress)
+        self.bar.setRange(0, 0)
+        if self.job:
+            self.show_state()
+
+    def stop(self):
+        if self.busy:
+            self.busy.cancel.set()
+            self.bar_text.setText(tr("working"))
+
+    # ================================================================== step 1: prepare
+    def start(self):
+        src = self.inp.text().strip().strip('"')
+        if not src:
+            QMessageBox.information(self, "", tr("need_input")); return
+        self.s.spoken_lang = self.spoken.currentData()
+        self.s.target_lang = self.target.currentData()
+        self.s.save()
+        self.job = None
+        self.pages.setCurrentIndex(1)
+        self.j_title.setText(self.name.text().strip() or src)
+        self.j_state.setText(tr("st_new")); self.logbox.clear()
+        self.steps.setCurrentIndex(0)
+        self.stop_btn.setVisible(True); self.bar.setVisible(True); self.bar_text.setVisible(True)
+
+        def task(src, name, log, progress, cancel):
+            return prepare(src, name, self.s, log, progress, cancel)
+
+        def after(job):
+            self.inp.clear(); self.name.clear()
+            if job and job.state == "transcribed" and self.s.provider != "manual" and self.s.get_api_key():
+                self.translate_api()
+
+        self._run(task, src, self.name.text().strip(), then=after)
+
+    # ================================================================== step 2: translate
+    def _translator(self) -> Translator:
+        return Translator(self.job, self.s)
+
+    def _fill_translate_step(self):
+        api = self.s.provider != "manual"
+        self.auto_btn.setVisible(api)
+        self.auto_btn.setText(tr("tr_auto", tr("p_" + self.s.provider)))
+        while self.parts_row.count():
+            it = self.parts_row.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        t = self._translator()
+        parts = t.manual_parts()
+        self._parts = parts
+        for i in range(len(parts)):
+            b = QPushButton(tr("copy_part", i + 1))
+            b.clicked.connect(lambda _=False, i=i: self._copy(self._parts[i]))
+            self.parts_row.addWidget(b)
+        miss = len(t.missing())
+        self.import_msg.setText(tr("imported", len(t.cues) - miss, miss) if miss < len(t.cues) else "")
+
+    def _copy(self, text: str):
+        QGuiApplication.clipboard().setText(text)
+        self.statusBar().showMessage(tr("copied"), 3000)
+
+    def import_manual(self):
+        t = self._translator()
+        n, miss = t.import_manual(self.paste.toPlainText())
+        self.paste.clear()
+        self.import_msg.setText(tr("imported", n, len(miss)))
+        self.job = Job.load(self.job.folder)
+        self.refresh_jobs()
+        self.open_job(self.job)
+
+    def translate_api(self):
+        if not self.s.get_api_key() and self.s.provider == "anthropic":
+            QMessageBox.information(self, "", tr("need_key")); return
+
+        def task(job, log, progress, cancel):
+            Translator(job, self.s, log, progress, cancel).run_api()
+            return job
+
+        self._run(task, self.job)
+
+    # ================================================================== step 3: quotes
+    def _fill_quotes(self):
+        cues = read_srt(self.job.source_srt)
+        qs = self.job.quote_objs()
+        self.qtable.setRowCount(len(qs))
+        for r, q in enumerate(qs):
+            t = fmt_ts(cues[q.lines[0] - 1].start)[:8] if q.lines else ""
+            for c, val in enumerate((q.ref, t, q.source, q.official)):
+                it = QTableWidgetItem(val)
+                if c < 3:
+                    it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+                self.qtable.setItem(r, c, it)
+        self.qtable.resizeRowsToContents()
+        api = self.s.provider != "manual"
+        self.q_api.setVisible(api)
+        self.q_paste.setVisible(not api); self.q_import.setVisible(not api); self.q_copy.setVisible(not api)
+
+    def _save_quotes(self) -> bool:
+        any_ = False
+        for r in range(self.qtable.rowCount()):
+            txt = (self.qtable.item(r, 3).text() if self.qtable.item(r, 3) else "").strip()
+            self.job.quotes[r]["official"] = txt
+            any_ = any_ or bool(txt)
+        self.job.save()
+        return any_
+
+    def quotes_api(self):
+        if not self._save_quotes():
+            QMessageBox.information(self, "", tr("q_none")); return
+
+        def task(job, log, progress, cancel):
+            progress(-1, tr("working"))
+            Translator(job, self.s, log, progress, cancel).fill_quotes_api()
+            return job
+
+        self._run(task, self.job)
+
+    def quotes_copy(self):
+        if not self._save_quotes():
+            QMessageBox.information(self, "", tr("q_none")); return
+        prompts = self._translator().quote_prompts()
+        self._copy("\n\n=====\n\n".join(p for _, p in prompts))
+
+    def quotes_import(self):
+        self._save_quotes()
+        t = self._translator()
+        t.import_quote_answer(self.q_paste.toPlainText())
+        self.q_paste.clear()
+        self.open_job(Job.load(self.job.folder)); self.refresh_jobs()
+
+    def quotes_skip(self):
+        self._save_quotes()
+        self._translator().leave_quotes_as_is()
+        self.open_job(Job.load(self.job.folder)); self.refresh_jobs()
+
+    # ================================================================== step 4: output
+    def make_soft(self):
+        def task(job, log, progress, cancel):
+            progress(-1, tr("working"))
+            out = output.soft(job, Tools(log, progress))
+            job.note(f"created {out.name}"); job.set_state("done")
+            return out
+        self._run(task, self.job, then=lambda out: self.out_msg.setText(tr("made", Path(out).name)))
+
+    def make_hard(self):
+        def task(job, log, progress, cancel):
+            out = output.hard(job, Tools(log, progress), self.s.hardsub, progress)
+            job.note(f"created {out.name}"); job.set_state("done")
+            return out
+        self._run(task, self.job, then=lambda out: self.out_msg.setText(tr("made", Path(out).name)))
+
+    # ================================================================== menu
+    def open_settings(self):
+        if SettingsDialog(self.s, self).exec():
+            self.refresh_jobs()
+            if self.job:
+                self.show_state()
+
+    def open_rules(self):
+        lang = self.job.target_lang if self.job else self.s.target_lang
+        RulesDialog(lang, self).exec()
+
+    def about(self):
+        QMessageBox.about(self, tr("about"), tr("about_text", __version__))

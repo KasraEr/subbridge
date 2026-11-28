@@ -1,0 +1,91 @@
+"""User settings (JSON in the data folder). The API key goes to the system keychain when possible."""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+
+from . import paths
+
+KEYRING_SERVICE = "SubBridge"
+
+
+@dataclass
+class HardsubStyle:
+    font: str = "Vazirmatn"
+    size: int = 20
+    text_color: str = "#FFFFFF"
+    box: bool = True
+    box_color: str = "#000000"
+    box_opacity: int = 100          # percent
+    outline: int = 6                # box padding (box on) or outline width (box off)
+    margin_v: int = 25
+    crf: int = 20
+
+
+@dataclass
+class Settings:
+    ui_lang: str = "fa"                 # fa | en
+    target_lang: str = "fa"
+    spoken_lang: str = ""               # "" = detect
+    jobs_dir: str = ""
+    whisper_model: str = "auto"         # auto | large-v3 | large-v3-turbo | medium | small
+    audio_cleanup: str = "light"        # off | light | strong
+    provider: str = "manual"            # manual | anthropic | openai
+    api_model: str = ""
+    api_base: str = ""                  # OpenAI-compatible base URL (OpenAI, OpenRouter, Gemini, Ollama...)
+    batch_lines: int = 150
+    protect_quotes: bool = True         # leave scripture recitations for official translations
+    hardsub: HardsubStyle = field(default_factory=HardsubStyle)
+
+    def jobs_path(self):
+        from pathlib import Path
+        p = Path(self.jobs_dir) if self.jobs_dir else paths.default_jobs_dir()
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    # ---- persistence ----
+    @classmethod
+    def load(cls) -> "Settings":
+        p = paths.settings_path()
+        s = cls()
+        if p.exists():
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                hs = d.pop("hardsub", {}) or {}
+                for k, v in d.items():
+                    if hasattr(s, k):
+                        setattr(s, k, v)
+                s.hardsub = HardsubStyle(**{k: v for k, v in hs.items() if k in HardsubStyle.__dataclass_fields__})
+            except Exception:
+                pass
+        return s
+
+    def save(self) -> None:
+        paths.settings_path().write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # ---- API key ----
+    def get_api_key(self) -> str:
+        try:
+            import keyring
+            return keyring.get_password(KEYRING_SERVICE, self.provider) or ""
+        except Exception:
+            f = paths.data_dir() / f"key_{self.provider}.txt"
+            return f.read_text(encoding="utf-8").strip() if f.exists() else ""
+
+    def set_api_key(self, key: str) -> None:
+        try:
+            import keyring
+            if key:
+                keyring.set_password(KEYRING_SERVICE, self.provider, key)
+            else:
+                try:
+                    keyring.delete_password(KEYRING_SERVICE, self.provider)
+                except Exception:
+                    pass
+            return
+        except Exception:
+            f = paths.data_dir() / f"key_{self.provider}.txt"
+            if key:
+                f.write_text(key, encoding="utf-8")
+            elif f.exists():
+                f.unlink()
