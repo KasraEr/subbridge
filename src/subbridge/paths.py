@@ -44,7 +44,30 @@ def settings_path() -> Path:
     return data_dir() / "settings.json"
 
 
+def install_dir() -> Path | None:
+    """Folder of the installed program (only for the packaged app)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return None
+
+
+def _writable(d: Path) -> bool:
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        t = d / ".write_test"
+        t.write_text("x")
+        t.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def default_jobs_dir() -> Path:
+    """Videos are kept next to the program (<install folder>\\Videos); if that folder is not writable
+    (e.g. installed under Program Files), in the user's Videos folder."""
+    inst = install_dir()
+    if inst and _writable(inst / "Videos"):
+        return inst / "Videos"
     videos = Path.home() / ("Movies" if sys.platform == "darwin" else "Videos")
     return (videos if videos.exists() else Path.home()) / APP_NAME
 

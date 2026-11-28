@@ -30,6 +30,9 @@ no administrator rights needed).
 
 The app is not code-signed yet, so Windows may show "Windows protected your PC": click *More info* → *Run anyway*.
 
+Translated videos are saved in the `Videos` folder inside the installation folder (shortcut: Start menu →
+*SubBridge Videos*); you can choose another folder in Settings. Uninstalling keeps them.
+
 macOS and Linux versions are planned.
 
 ### First-time setup

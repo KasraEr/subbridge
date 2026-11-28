@@ -28,11 +28,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[Dirs]
+; translated videos are kept here (next to the program); uninstalling leaves them in place
+Name: "{app}\Videos"
+
 [Files]
 Source: "..\..\dist\SubBridge\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\SubBridge"; Filename: "{app}\SubBridge.exe"
+Name: "{group}\SubBridge Videos"; Filename: "{app}\Videos"
 Name: "{group}\Uninstall SubBridge"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\SubBridge"; Filename: "{app}\SubBridge.exe"; Tasks: desktopicon
 
