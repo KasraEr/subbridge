@@ -108,6 +108,25 @@ class SettingsDialog(QDialog):
         f.addRow(tr("s_margin"), self.margin)
         tabs.addTab(h, tr("s_subs"))
 
+        # ---- bilingual
+        bs = s.bilingual
+        bw = QWidget(); f = QFormLayout(bw)
+        hl = QLabel(tr("s_bi_help")); hl.setWordWrap(True); f.addRow(hl)
+        self.bi_pos = QComboBox()
+        self.bi_pos.addItem(tr("s_bi_top"), "top"); self.bi_pos.addItem(tr("s_bi_stack"), "stack")
+        self.bi_pos.setCurrentIndex(max(0, self.bi_pos.findData(bs.position)))
+        f.addRow(tr("s_bi_pos"), self.bi_pos)
+        self.bi_font = QFontComboBox(); self.bi_font.setCurrentFont(QFont(bs.font)); f.addRow(tr("s_font"), self.bi_font)
+        self.bi_size = QSpinBox(); self.bi_size.setRange(8, 80); self.bi_size.setValue(bs.size); f.addRow(tr("s_size"), self.bi_size)
+        self.bi_color = ColorButton(bs.text_color); f.addRow(tr("s_text_color"), self.bi_color)
+        self.bi_box = QCheckBox(); self.bi_box.setChecked(bs.box); f.addRow(tr("s_box"), self.bi_box)
+        self.bi_box_color = ColorButton(bs.box_color); f.addRow(tr("s_box_color"), self.bi_box_color)
+        self.bi_opacity = QSpinBox(); self.bi_opacity.setRange(0, 100); self.bi_opacity.setValue(bs.box_opacity)
+        f.addRow(tr("s_opacity"), self.bi_opacity)
+        self.bi_margin = QSpinBox(); self.bi_margin.setRange(0, 300); self.bi_margin.setValue(bs.margin_v)
+        f.addRow(tr("s_bi_margin"), self.bi_margin)
+        tabs.addTab(bw, tr("s_bi"))
+
         bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept); bb.rejected.connect(self.reject)
         lay = QVBoxLayout(self); lay.addWidget(tabs); lay.addWidget(bb)
@@ -157,6 +176,15 @@ class SettingsDialog(QDialog):
         st.box_color = self.box_color.color
         st.box_opacity = self.opacity.value()
         st.margin_v = self.margin.value()
+        bs = s.bilingual
+        bs.position = self.bi_pos.currentData()
+        bs.font = self.bi_font.currentFont().family()
+        bs.size = self.bi_size.value()
+        bs.text_color = self.bi_color.color
+        bs.box = self.bi_box.isChecked()
+        bs.box_color = self.bi_box_color.color
+        bs.box_opacity = self.bi_opacity.value()
+        bs.margin_v = self.bi_margin.value()
         s.save()
         super().accept()
 

@@ -264,7 +264,8 @@ class MainWindow(QMainWindow):
 
     def _output_step(self) -> QWidget:
         w = QWidget(); lay = QVBoxLayout(w)
-        for key, fn in (("make_soft", self.make_soft), ("make_hard", self.make_hard), ("style", self.open_settings),
+        for key, fn in (("make_soft", self.make_soft), ("make_hard", self.make_hard), ("make_bi_hard", self.make_bi_hard),
+                        ("make_bi_srt", self.make_bi_srt), ("style", self.open_settings),
                         ("open_srt", lambda: self.job and open_path(self.job.target_srt))):
             b = QPushButton(tr(key)); b.setMinimumHeight(34); b.clicked.connect(fn); lay.addWidget(b)
         self.out_msg = QLabel(); self.out_msg.setWordWrap(True); lay.addWidget(self.out_msg)
@@ -508,6 +509,18 @@ class MainWindow(QMainWindow):
             job.note(f"created {out.name}"); job.set_state("done")
             return out
         self._run(task, self.job, then=lambda out: self.out_msg.setText(tr("made", Path(out).name)))
+
+    def make_bi_hard(self):
+        def task(job, log, progress, cancel):
+            out = output.hard_bilingual(job, Tools(log, progress), self.s.hardsub, self.s.bilingual, progress)
+            job.note(f"created {out.name}"); job.set_state("done")
+            return out
+        self._run(task, self.job, then=lambda out: self.out_msg.setText(tr("made", Path(out).name)))
+
+    def make_bi_srt(self):
+        out = output.bilingual_srt(self.job)
+        self.job.note(f"created {out.name}")
+        self.out_msg.setText(tr("made", out.name))
 
     # ================================================================== menu
     def open_settings(self):

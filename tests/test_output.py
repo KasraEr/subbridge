@@ -53,3 +53,41 @@ def test_hard_burn(job):
     out = hard(job, SysTools(), HardsubStyle(font="DejaVu Sans"), lambda f, s: seen.append(f))
     assert out.exists() and out.stat().st_size > 1000
     assert not (job.path / "_burn.srt").exists() and not (job.path / "_fonts").exists()
+
+
+def _with_source(job):
+    write_srt(job.source_srt, [Cue(0.2, 1.5, "Hello {world}"), Cue(1.6, 2.8, "Second line")])
+    job.spoken_lang = "en"
+    job.save()
+
+
+def test_soft_has_two_tracks(job):
+    _with_source(job)
+    out = soft(job, SysTools())
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "s", "-show_entries",
+                            "stream=index:stream_tags=language:stream_disposition=default", "-of", "csv=p=0", str(out)],
+                           capture_output=True, text=True).stdout.split()
+    assert len(probe) == 2 and "per" in probe[0] and "eng" in probe[1]
+
+
+def test_bilingual_srt_and_ass(job):
+    from subbridge.output import bilingual_ass, bilingual_srt
+    from subbridge.settings import BilingualStyle
+    from subbridge.srt import read_srt
+    _with_source(job)
+    cues = read_srt(bilingual_srt(job))
+    assert cues[0].text == "سلام دنیا\nHello {world}"
+    top = bilingual_ass(job, HardsubStyle(), BilingualStyle(position="top"))
+    assert "Style: Source" in top and ",Source,,0,0,0,,Hello (world)" in top and top.count("Dialogue:") == 4
+    stack = bilingual_ass(job, HardsubStyle(), BilingualStyle(position="stack"))
+    assert stack.count("Dialogue:") == 2 and "{\\rSource}Hello (world)\\N{\\rTarget}سلام دنیا" in stack
+
+
+def test_hard_bilingual(job):
+    if "subtitles" not in subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout:
+        pytest.skip("ffmpeg without libass")
+    from subbridge.output import hard_bilingual
+    from subbridge.settings import BilingualStyle
+    _with_source(job)
+    out = hard_bilingual(job, SysTools(), HardsubStyle(font="DejaVu Sans"), BilingualStyle(font="DejaVu Sans"))
+    assert out.exists() and out.name.endswith("(bilingual hard).mp4")

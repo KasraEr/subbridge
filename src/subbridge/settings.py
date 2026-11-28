@@ -23,6 +23,19 @@ class HardsubStyle:
 
 
 @dataclass
+class BilingualStyle:
+    """Look of the original-language line in bilingual subtitles."""
+    position: str = "top"           # top = top of the picture | stack = right above the translation
+    font: str = "Arial"
+    size: int = 16
+    text_color: str = "#FFFFFF"
+    box: bool = True
+    box_color: str = "#000000"
+    box_opacity: int = 60
+    margin_v: int = 20              # distance from the top edge (position=top)
+
+
+@dataclass
 class Settings:
     ui_lang: str = "en"                 # en | fa (English by default; Persian in Settings)
     target_lang: str = "fa"
@@ -36,6 +49,7 @@ class Settings:
     batch_lines: int = 150
     protect_quotes: bool = False        # mark passages read word for word, to insert their official translation
     hardsub: HardsubStyle = field(default_factory=HardsubStyle)
+    bilingual: BilingualStyle = field(default_factory=BilingualStyle)
 
     def jobs_path(self):
         from pathlib import Path
@@ -52,10 +66,12 @@ class Settings:
             try:
                 d = json.loads(p.read_text(encoding="utf-8"))
                 hs = d.pop("hardsub", {}) or {}
+                bs = d.pop("bilingual", {}) or {}
                 for k, v in d.items():
                     if hasattr(s, k):
                         setattr(s, k, v)
                 s.hardsub = HardsubStyle(**{k: v for k, v in hs.items() if k in HardsubStyle.__dataclass_fields__})
+                s.bilingual = BilingualStyle(**{k: v for k, v in bs.items() if k in BilingualStyle.__dataclass_fields__})
             except Exception:
                 pass
         return s
