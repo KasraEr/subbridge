@@ -24,7 +24,7 @@ class HardsubStyle:
 
 @dataclass
 class Settings:
-    ui_lang: str = "fa"                 # fa | en
+    ui_lang: str = "en"                 # en | fa (English by default; Persian in Settings)
     target_lang: str = "fa"
     spoken_lang: str = ""               # "" = detect
     jobs_dir: str = ""

@@ -50,6 +50,9 @@ class SettingsDialog(QDialog):
         b = QPushButton("…"); b.clicked.connect(self._pick_dir)
         row = QHBoxLayout(); row.addWidget(self.jobs); row.addWidget(b)
         f.addRow(tr("s_jobs_dir"), row)
+        self.recheck = False
+        rb = QPushButton(tr("recheck")); rb.clicked.connect(self._recheck)
+        f.addRow(rb)
         tabs.addTab(g, tr("s_general"))
 
         # ---- speech recognition
@@ -113,6 +116,10 @@ class SettingsDialog(QDialog):
         box = QWidget(); l = QHBoxLayout(box); l.setContentsMargins(0, 0, 0, 0)
         l.addWidget(w); n = QLabel(note); n.setStyleSheet("color:gray"); l.addWidget(n); l.addStretch()
         return box
+
+    def _recheck(self):
+        self.recheck = True
+        self.accept()
 
     def _pick_dir(self):
         d = QFileDialog.getExistingDirectory(self, tr("s_jobs_dir"), self.jobs.text())

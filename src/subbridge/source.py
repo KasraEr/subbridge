@@ -28,8 +28,10 @@ def probe(tools: Tools, path: Path) -> dict:
 def read_info(tools: Tools, src: str) -> dict:
     """Title and duration, before anything is downloaded."""
     if is_url(src):
-        r = run_quiet([tools.ytdlp(), "--no-playlist", "--skip-download", "--dump-single-json", "--no-warnings", src],
-                      timeout=180, env=tools.env())
+        cmd = [tools.ytdlp(), "--no-playlist", "--skip-download", "--dump-single-json", "--no-warnings", src]
+        r = run_quiet(cmd, timeout=180, env=tools.env())
+        if r.returncode != 0 and tools.update_ytdlp():      # YouTube changed something: newer yt-dlp, one retry
+            r = run_quiet(cmd, timeout=180, env=tools.env())
         if r.returncode != 0:
             lines = (r.stdout + r.stderr).strip().splitlines()
             raise RuntimeError("could not read the link" + (": " + lines[-1] if lines else ""))

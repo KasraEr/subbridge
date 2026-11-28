@@ -55,10 +55,98 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         self.pages.addWidget(self._new_page())
         self.pages.addWidget(self._job_page())
+        self.pages.addWidget(self._setup_page())
 
         split = QSplitter(); split.addWidget(left); split.addWidget(self.pages); split.setSizes([260, 790])
         self.setCentralWidget(split)
         self.refresh_jobs()
+        if not Tools().setup_done:
+            self.show_setup()
+
+    # ================================================================== first-time setup
+    def _setup_page(self) -> QWidget:
+        w = QWidget(); lay = QVBoxLayout(w)
+        t = QLabel(tr("setup_title")); t.setStyleSheet("font-size:16px; font-weight:bold;"); lay.addWidget(t)
+        d = QLabel(tr("setup_text")); d.setWordWrap(True); lay.addWidget(d)
+        v = QLabel(tr("setup_vpn")); v.setWordWrap(True); v.setStyleSheet("color:gray"); lay.addWidget(v)
+        self.s_table = QTableWidget(0, 3)
+        self.s_table.setHorizontalHeaderLabels([tr("setup_item"), tr("setup_status"), tr("setup_where")])
+        hh = self.s_table.horizontalHeader()
+        hh.setSectionResizeMode(0, QHeaderView.ResizeToContents); hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(2, QHeaderView.Stretch)
+        self.s_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        lay.addWidget(self.s_table, 1)
+        self.s_bar = QProgressBar(); lay.addWidget(self.s_bar)
+        self.s_text = QLabel(); self.s_text.setStyleSheet("color:gray"); lay.addWidget(self.s_text)
+        self.s_btn = QPushButton(tr("setup_start")); self.s_btn.setMinimumHeight(38); self.s_btn.clicked.connect(self._run_setup)
+        lay.addWidget(self.s_btn)
+        self.s_log = QPlainTextEdit(); self.s_log.setReadOnly(True); self.s_log.setMaximumHeight(140)
+        self.s_log.setLayoutDirection(Qt.LeftToRight); lay.addWidget(self.s_log)
+        return w
+
+    def _s_progress(self, f: float, s: str):
+        if f < 0:
+            self.s_bar.setRange(0, 0)
+        else:
+            self.s_bar.setRange(0, 1000); self.s_bar.setValue(int(f * 1000))
+        self.s_text.setText(s)
+
+    def _fill_setup(self):
+        items = Tools().plan(self.s.whisper_model)
+        self.s_table.setRowCount(len(items))
+        missing = 0
+        for r, it in enumerate(items):
+            missing += not it.found
+            vals = (it.label, tr("setup_found") if it.found else tr("setup_missing"), it.found or it.size)
+            for c, val in enumerate(vals):
+                self.s_table.setItem(r, c, QTableWidgetItem(val))
+        self.s_table.resizeRowsToContents()
+        self.s_btn.setText(tr("setup_start") if missing else tr("setup_finish"))
+        self.s_btn.setEnabled(True)
+        self.s_bar.setRange(0, 1); self.s_bar.setValue(1 if not missing else 0)
+        self.s_text.setText("")
+
+    def show_setup(self, reset: bool = False):
+        self.pages.setCurrentIndex(2)
+        self.s_btn.setEnabled(False)
+        self.s_text.setText(tr("setup_scanning")); self.s_bar.setRange(0, 0)
+
+        def task(log, progress, cancel):
+            t = Tools(log, progress)
+            if reset:
+                t.reset()
+            if not t.reg.get("searched"):
+                t.discover()
+            return True
+
+        self.busy = worker.start(self, task, on_done=lambda _: self._setup_step_done(), on_fail=self._setup_failed,
+                                 on_log=self.s_log.appendPlainText, on_progress=self._s_progress)
+
+    def _setup_step_done(self):
+        self.busy = None
+        self._fill_setup()
+
+    def _setup_failed(self, msg):
+        self.busy = None
+        QMessageBox.warning(self, tr("error"), msg)
+        self._fill_setup()
+
+    def _run_setup(self):
+        self.s_btn.setEnabled(False)
+
+        def task(log, progress, cancel):
+            Tools(log, progress).setup(self.s.whisper_model)
+            return True
+
+        def done(_):
+            self.busy = None
+            self._fill_setup()
+            self.s_text.setText(tr("setup_ok"))
+            QMessageBox.information(self, tr("setup_title"), tr("setup_ok"))
+            self.show_new()
+
+        self.busy = worker.start(self, task, on_done=done, on_fail=self._setup_failed,
+                                 on_log=self.s_log.appendPlainText, on_progress=self._s_progress)
 
     # ================================================================== new-job page
     def _new_page(self) -> QWidget:
@@ -267,6 +355,8 @@ class MainWindow(QMainWindow):
 
     # ================================================================== step 1: prepare
     def start(self):
+        if not Tools().setup_done:
+            self.show_setup(); return
         src = self.inp.text().strip().strip('"')
         if not src:
             QMessageBox.information(self, "", tr("need_input")); return
@@ -408,7 +498,11 @@ class MainWindow(QMainWindow):
 
     # ================================================================== menu
     def open_settings(self):
-        if SettingsDialog(self.s, self).exec():
+        d = SettingsDialog(self.s, self)
+        if d.exec():
+            if d.recheck and not self.busy:
+                self.show_setup(reset=True)
+                return
             self.refresh_jobs()
             if self.job:
                 self.show_state()

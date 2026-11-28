@@ -16,10 +16,9 @@ from .util import Log, Progress
 def prepare(source: str, name: str, settings: Settings, log: Log, progress: Progress,
             cancel: threading.Event | None = None, tools: Tools | None = None) -> Job:
     tools = tools or Tools(log, progress)
-    url = is_url(source)
     log(f"Machine: {tools.hw.describe()}")
-    progress(-1, "checking tools")
-    tools.ensure(need_download=url)
+    if not tools.setup_done:
+        tools.setup(settings.whisper_model)
 
     info = read_info(tools, source)
     job = Job.create(settings.jobs_path(), name or info["title"], source)

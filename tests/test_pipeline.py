@@ -23,7 +23,10 @@ def test_local_file_with_embedded_subs(tmp_path):
                     str(video)], check=True)
     s = Settings(jobs_dir=str(tmp_path / "jobs"), target_lang="fa")
     logs = []
-    job = prepare(str(video), "", s, logs.append, lambda f, m: None)
+    tools = Tools()
+    tools.reg.update({"setup_done": True, "searched": "x", "ffmpeg": shutil.which("ffmpeg"), "ffprobe": shutil.which("ffprobe")})
+    tools._save_reg()
+    job = prepare(str(video), "", s, logs.append, lambda f, m: None, tools=tools)
     assert job.state == "transcribed" and job.subs_origin.startswith("embedded:eng")
     assert job.video == "My Talk.mkv" and job.duration > 2
     assert [c.text for c in read_srt(job.source_srt)] == ["Hello there.", "All human beings are born free and equal."]
@@ -38,5 +41,5 @@ def test_local_file_with_embedded_subs(tmp_path):
     out = soft(job, Tools())
     assert out.name == "My Talk (subtitled).mkv" and out.exists()
     # same input again resumes the same job instead of starting over
-    again = prepare(str(video), "", s, logs.append, lambda f, m: None)
+    again = prepare(str(video), "", s, logs.append, lambda f, m: None, tools=tools)
     assert again.folder == job.folder and again.state == "translated"

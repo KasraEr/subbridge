@@ -69,17 +69,8 @@ class Transcriber:
     # ------------------------------------------------------------------ faster-whisper
     def _load_fw(self, device: str, ctype: str):
         from faster_whisper import WhisperModel
-        repo = self.tools.model_repo("faster-whisper", self.model)
-        root = str(paths.models_dir())
-        for cache in (root, None):          # our folder, then the standard Hugging Face cache (reuse earlier downloads)
-            try:
-                return WhisperModel(repo, device=device, compute_type=ctype, download_root=cache, local_files_only=True)
-            except Exception as e:
-                if "CUDA" in str(e) or "cuBLAS" in str(e) or "cudnn" in str(e).lower():
-                    raise
-        self.log(f"Downloading the {self.model} model (one time, up to 3 GB) ...")
-        self.progress(-1, f"model {self.model}")
-        return WhisperModel(repo, device=device, compute_type=ctype, download_root=root)
+        path = self.tools.model_path("faster-whisper", self.model) or self.tools.install_model(self.model)
+        return WhisperModel(path, device=device, compute_type=ctype)
 
     def _detect(self, model, audio) -> str:
         """Votes over 30-second samples spread across the recording; the opening often has

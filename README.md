@@ -21,7 +21,7 @@
 - **Your own translation rules** per target language (terms, names, style), e.g. `machine learning → یادگیری ماشین`.
 - **Quoted passages** (optional) — when a speaker reads a passage word for word from a published text (a book, a law…), it can be marked instead of translated and filled in with the official translation you paste.
 - **Burned-in subtitles** with any installed font (including fonts installed only for your Windows user), text/box colors and opacity.
-- **Persian and English interface**, right-to-left aware. Target language selectable (default Persian).
+- **English and Persian interface** (English by default; Persian in Settings, right-to-left). Target language selectable (default Persian).
 
 ## Install
 
@@ -32,18 +32,21 @@ The app is not code-signed yet, so Windows may show "Windows protected your PC":
 
 macOS and Linux versions are planned.
 
-### First run
+### First-time setup
 
-On the first start of a job SubBridge checks for its helper tools and downloads what is missing into its own folder
-(`%LOCALAPPDATA%\SubBridge`) — nothing is installed system-wide:
+On its first start SubBridge searches the whole computer **once** for what it needs and reuses whatever is already
+there — wherever it is (another program's folder, a Python environment, a model cache). It then shows what was found
+and downloads only what is missing, into its own folder (`%LOCALAPPDATA%\SubBridge`). After setup nothing is
+installed again; yt-dlp is only updated when a link cannot be opened.
 
-| Tool | Size | When |
-|---|---|---|
-| ffmpeg / ffprobe | ~150 MB | always (unless already installed with libass) |
-| yt-dlp + deno | ~150 MB | for links (yt-dlp updates itself once a day) |
-| NVIDIA cuBLAS + cuDNN | ~1.2 GB | only with an NVIDIA GPU |
-| Whisper model | 1.5–3 GB | the first time speech recognition is needed (an existing Hugging Face cache is reused) |
+| Prerequisite | Download size if missing |
+|---|---|
+| ffmpeg / ffprobe (with libass) | ~150 MB |
+| yt-dlp + deno (for links) | ~120 MB |
+| NVIDIA cuBLAS + cuDNN for CUDA 12 (only with an NVIDIA GPU) | ~1.2 GB |
+| Whisper model (large-v3 on capable NVIDIA GPUs, otherwise large-v3-turbo) | 1.6–3 GB |
 
+Moved or deleted something? Settings → *Search for prerequisites again*.
 Where YouTube, GitHub or Hugging Face are blocked, a VPN is needed for these downloads.
 
 ## Translation

@@ -16,7 +16,9 @@ def test_gui_states(tmp_path):
     from subbridge.srt import Cue, write_srt
     from subbridge.translate.engine import Translator
 
+    from subbridge.tools import Tools
     app = QApplication.instance() or QApplication([])
+    t = Tools(); t.reg.update({"setup_done": True, "searched": "x"}); t._save_reg()
     for lang in ("fa", "en"):
         set_lang(lang)
         s = Settings(jobs_dir=str(tmp_path / "jobs"), ui_lang=lang)
