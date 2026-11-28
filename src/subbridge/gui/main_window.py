@@ -49,7 +49,8 @@ class MainWindow(QMainWindow):
         left = QWidget(); ll = QVBoxLayout(left)
         b = QPushButton(tr("new_job")); b.clicked.connect(self.show_new); ll.addWidget(b)
         ll.addWidget(QLabel(tr("jobs")))
-        self.jobs = QListWidget(); self.jobs.itemClicked.connect(self._job_clicked); ll.addWidget(self.jobs)
+        self.jobs = QListWidget(); self.jobs.itemClicked.connect(self._job_clicked); self.jobs.setWordWrap(True)
+        self.jobs.setTextElideMode(Qt.ElideRight); ll.addWidget(self.jobs)
 
         # right: pages
         self.pages = QStackedWidget()
@@ -232,6 +233,9 @@ class MainWindow(QMainWindow):
         self.auto_btn = QPushButton(); self.auto_btn.clicked.connect(self.translate_api); lay.addWidget(self.auto_btn)
         self.man_head = QLabel(tr("tr_manual_head")); self.man_head.setWordWrap(True); lay.addWidget(self.man_head)
         self.parts_row = QHBoxLayout(); lay.addLayout(self.parts_row)
+        pb = QPushButton(tr("paste_answer")); pb.setMinimumHeight(36); pb.setStyleSheet("font-weight:bold;")
+        pb.clicked.connect(self.paste_from_clipboard); lay.addWidget(pb)
+        lay.addWidget(QLabel(tr("or_type")))
         self.paste = QPlainTextEdit(); self.paste.setPlaceholderText(tr("paste_here")); lay.addWidget(self.paste, 1)
         b = QPushButton(tr("import")); b.clicked.connect(self.import_manual); lay.addWidget(b)
         self.import_msg = QLabel(); lay.addWidget(self.import_msg)
@@ -396,7 +400,8 @@ class MainWindow(QMainWindow):
         parts = t.manual_parts()
         self._parts = parts
         for i in range(len(parts)):
-            b = QPushButton(tr("copy_part", i + 1))
+            b = QPushButton(tr("copy_part", i + 1) + (f"  ({tr('part', i + 1, len(parts))})" if len(parts) > 1 else ""))
+            b.setMinimumHeight(34)
             b.clicked.connect(lambda _=False, i=i: self._copy(self._parts[i]))
             self.parts_row.addWidget(b)
         miss = len(t.missing())
@@ -405,6 +410,14 @@ class MainWindow(QMainWindow):
     def _copy(self, text: str):
         QGuiApplication.clipboard().setText(text)
         self.statusBar().showMessage(tr("copied"), 3000)
+
+    def paste_from_clipboard(self):
+        from ..translate.prompt import parse_lines
+        text = QGuiApplication.clipboard().text()
+        if not parse_lines(text):
+            QMessageBox.information(self, "", tr("nothing_to_paste")); return
+        self.paste.setPlainText(text)
+        self.import_manual()
 
     def import_manual(self):
         t = self._translator()

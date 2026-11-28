@@ -29,8 +29,20 @@ T = {
     "st_done": ("Done", "تمام شد"),
     "working": ("Working…", "در حال کار…"),
     "tr_auto": ("Translate automatically ({})", "ترجمه‌ی خودکار ({})"),
-    "tr_manual_head": ("Manual translation with a chat (Claude, ChatGPT, …): copy each part, paste it into the chat, then paste the answer below.",
-                       "ترجمه‌ی دستی با چت (Claude، ChatGPT و…): هر بخش را کپی کنید، در چت بگذارید، و جواب را پایین بچسبانید."),
+    "tr_manual_head": ("Manual translation with a chat (Claude, ChatGPT, Gemini…), for each part:\n"
+                       "1. Click “Copy part” below.\n"
+                       "2. Open a new chat, paste it and send it.\n"
+                       "3. Copy the whole answer (lines like 12|translation).\n"
+                       "4. Click “Paste answer” - it is saved right away.",
+                       "ترجمه‌ی دستی با چت (Claude، ChatGPT، Gemini و…)، برای هر بخش:\n"
+                       "۱. روی «کپی بخش» بزنید.\n"
+                       "۲. یک چت جدید باز کنید، متن را بچسبانید و بفرستید.\n"
+                       "۳. کل جواب را کپی کنید (خط‌هایی مثل 12|ترجمه).\n"
+                       "۴. روی «چسباندن جواب» بزنید؛ همان لحظه ثبت می‌شود."),
+    "paste_answer": ("Paste answer from clipboard", "چسباندن جواب از کلیپ‌بورد"),
+    "or_type": ("…or paste/edit it here and click “Import answer”:", "…یا اینجا بچسبانید/ویرایش کنید و «ثبت جواب» را بزنید:"),
+    "nothing_to_paste": ("The clipboard has no lines like 12|translation. Copy the chat's answer first.",
+                         "کلیپ‌بورد خطی مثل 12|ترجمه ندارد. اول جواب چت را کپی کنید."),
     "part": ("Part {} of {}", "بخش {} از {}"),
     "copy_part": ("Copy part {}", "کپی بخش {}"),
     "copied": ("Copied to the clipboard", "کپی شد"),

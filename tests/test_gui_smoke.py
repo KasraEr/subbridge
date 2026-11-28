@@ -28,8 +28,9 @@ def test_gui_states(tmp_path):
         w = MainWindow(s)
         w.open_job(job)
         assert w.steps.currentIndex() == 1
-        w.paste.setPlainText("1|a\n2|⟦Q:Art. 3⟧\n3|c\n4|d")
-        w.import_manual()
+        from PySide6.QtGui import QGuiApplication
+        QGuiApplication.clipboard().setText("1|a\n2|⟦Q:Art. 3⟧\n3|c\n4|d")
+        w.paste_from_clipboard()
         assert w.job.state == "quotes" and w.steps.currentIndex() == 2 and w.qtable.rowCount() == 1
         w.qtable.item(0, 3).setText("official text")
         w.quotes_copy()
