@@ -6,8 +6,11 @@ def main():
         from .cli import main as cli_main
         sys.argv.pop(1)
         return cli_main()
+    from . import crashlog
+    crashed = crashlog.install()
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication
+    crashlog.install_qt()
 
     from . import APP_NAME
     from .gui.main_window import MainWindow
@@ -29,7 +32,11 @@ def main():
         app.setLayoutDirection(Qt.RightToLeft)
     w = MainWindow(s)
     w.show()
-    return app.exec()
+    if crashed:
+        w.report_last_crash()
+    rc = app.exec()
+    crashlog.closed_normally()
+    return rc
 
 
 if __name__ == "__main__":

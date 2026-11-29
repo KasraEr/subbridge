@@ -116,3 +116,18 @@ def test_edit_dialog_and_job_list(tmp_path):
     w._forget(job.folder)
     assert w.jobs.count() == 0 and job.path.exists()
     w.close()
+
+
+def test_crashlog(tmp_path, monkeypatch):
+    from subbridge import crashlog, paths
+    monkeypatch.setattr(paths, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(crashlog, "_dir", None)
+    assert crashlog.install() is False
+    crashlog.write("hello step")
+    assert crashlog.install() is True          # no clean close in between = previous run crashed
+    crashlog.closed_normally()
+    d = tmp_path / "logs"
+    assert "hello step" in (d / "subbridge.log").read_text(encoding="utf-8") and (d / "crash.log").exists()
+    assert not (d / "running").exists()
+    import faulthandler
+    faulthandler.disable()

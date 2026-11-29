@@ -58,6 +58,11 @@ T = {
     "q_official": ("Official translation (paste here)", "ترجمه‌ی رسمی (اینجا بچسبانید)"),
     "q_fill_api": ("Place them automatically", "جایگذاری خودکار"),
     "q_copy": ("Copy prompt for the chat", "کپی متن برای چت"),
+    "crash_title": ("SubBridge closed unexpectedly", "SubBridge ناگهان بسته شد"),
+    "crash_text": ("Last time SubBridge closed unexpectedly. A report was saved in:\n{}\n\n"
+                   "If you want help, send the files subbridge.log and crash.log from that folder.",
+                   "دفعه‌ی قبل SubBridge ناگهان بسته شد. گزارشش در این پوشه ذخیره شده:\n{}\n\n"
+                   "برای کمک گرفتن، فایل‌های subbridge.log و crash.log همین پوشه را بفرستید."),
     "q_skip": ("Continue without official texts", "ادامه بدون ترجمه‌ی رسمی"),
     "q_insert": ("Insert the texts as typed", "گذاشتن متن‌ها همان‌طور که نوشته شده"),
     "edit_btn": ("Edit translation…", "ویرایش ترجمه…"),

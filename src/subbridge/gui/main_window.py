@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QMenu, QFileDialog,
                                QProgressBar, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from .. import __version__, fonts, output
+from .. import __version__, crashlog, fonts, output
 from ..hardware import detect
 from ..i18n import tr
 from ..job import Job, list_jobs
@@ -93,6 +93,10 @@ class MainWindow(QMainWindow):
         self.s_log.setLayoutDirection(Qt.LeftToRight); lay.addWidget(self.s_log)
         return w
 
+    def _s_logline(self, s: str):
+        crashlog.write(s)
+        self.s_log.appendPlainText(s)
+
     def _s_progress(self, f: float, s: str):
         if f < 0:
             self.s_bar.setRange(0, 0)
@@ -129,7 +133,7 @@ class MainWindow(QMainWindow):
             return True
 
         self.busy = worker.start(self, task, on_done=lambda _: self._setup_step_done(), on_fail=self._setup_failed,
-                                 on_log=self.s_log.appendPlainText, on_progress=self._s_progress)
+                                 on_log=self._s_logline, on_progress=self._s_progress)
 
     def _setup_step_done(self):
         self.busy = None
@@ -155,7 +159,7 @@ class MainWindow(QMainWindow):
             self.show_new()
 
         self.busy = worker.start(self, task, on_done=done, on_fail=self._setup_failed,
-                                 on_log=self.s_log.appendPlainText, on_progress=self._s_progress)
+                                 on_log=self._s_logline, on_progress=self._s_progress)
 
     # ================================================================== new-job page
     def _new_page(self) -> QWidget:
@@ -370,6 +374,7 @@ class MainWindow(QMainWindow):
 
     # ================================================================== busy helpers
     def _log(self, s: str):
+        crashlog.write(s)
         self.logbox.appendPlainText(s)
 
     def _progress(self, f: float, s: str):
@@ -612,6 +617,17 @@ class MainWindow(QMainWindow):
             n = d.save()
             self.out_msg.setText(tr("edit_saved", n))
             self.open_job(Job.load(self.job.folder)); self.refresh_jobs()
+
+    def report_last_crash(self):
+        d = crashlog.log_dir()
+        box = QMessageBox(self)
+        box.setWindowTitle(tr("crash_title"))
+        box.setText(tr("crash_text", str(d)))
+        ob = box.addButton(tr("open_folder"), QMessageBox.ActionRole)
+        box.addButton(QMessageBox.Ok)
+        box.exec()
+        if box.clickedButton() == ob:
+            open_path(d)
 
     # ================================================================== menu
     def open_settings(self):

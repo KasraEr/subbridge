@@ -117,7 +117,10 @@ def _youtube_subs(job: Job, tools: Tools, log: Log, spoken: str) -> bool:
         job.spoken_lang = job.spoken_lang or lang.split("-")[0]
         log(f"Found subtitles ({', '.join(langs)}) - using '{lang}', no speech recognition needed")
     for f in files:
-        f.unlink(missing_ok=True)
+        try:
+            f.unlink(missing_ok=True)
+        except OSError as e:
+            log(f"could not remove {f.name}: {e}")
     return bool(lang)
 
 

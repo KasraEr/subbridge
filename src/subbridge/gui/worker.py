@@ -24,9 +24,12 @@ class Worker(QObject):
             res = self.fn(*self.args, log=self.log.emit, progress=lambda f, s: self.progress.emit(float(f), s),
                           cancel=self.cancel)
             self.done.emit(res)
-        except Exception as e:
-            self.log.emit(traceback.format_exc())
-            self.failed.emit(str(e))
+        except BaseException as e:      # noqa: BLE001 - report everything, never let the thread die silently
+            tb = traceback.format_exc()
+            from .. import crashlog
+            crashlog.write("task failed:\n" + tb)
+            self.log.emit(tb)
+            self.failed.emit(str(e) or e.__class__.__name__)
 
 
 class Relay(QObject):
