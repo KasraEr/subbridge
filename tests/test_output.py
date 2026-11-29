@@ -76,7 +76,7 @@ def test_bilingual_srt_and_ass(job):
     from subbridge.srt import read_srt
     _with_source(job)
     cues = read_srt(bilingual_srt(job))
-    assert cues[0].text == "سلام دنیا\nHello {world}"
+    assert cues[0].text == "\u202bسلام دنیا\u202c\nHello {world}"
     top = bilingual_ass(job, HardsubStyle(), BilingualStyle(position="top"))
     assert "Style: Source" in top and ",Source,,0,0,0,,Hello (world)" in top and top.count("Dialogue:") == 4
     stack = bilingual_ass(job, HardsubStyle(), BilingualStyle(position="stack"))

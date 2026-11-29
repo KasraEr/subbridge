@@ -19,6 +19,10 @@ def main():
     from PySide6.QtGui import QIcon
     from .paths import resource
     app.setWindowIcon(QIcon(str(resource('icon.png'))))
+    from PySide6.QtGui import QFontDatabase
+    from .fonts import bundled_fonts
+    for f in bundled_fonts():
+        QFontDatabase.addApplicationFont(str(f))
     s = Settings.load()
     set_lang(s.ui_lang)
     if s.ui_lang == "fa":

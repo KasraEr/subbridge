@@ -1,18 +1,19 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QGuiApplication
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QMenu, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit,
                                QProgressBar, QPushButton, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
 
-from .. import __version__, output
+from .. import __version__, fonts, output
 from ..hardware import detect
 from ..i18n import tr
 from ..job import Job, list_jobs
@@ -23,6 +24,7 @@ from ..tools import Tools
 from ..translate.engine import Translator
 from ..translate.languages import LANGS, SPOKEN
 from . import worker
+from .edit_dialog import EditDialog
 from .settings_dialog import RulesDialog, SettingsDialog
 
 
@@ -51,6 +53,10 @@ class MainWindow(QMainWindow):
         ll.addWidget(QLabel(tr("jobs")))
         self.jobs = QListWidget(); self.jobs.itemClicked.connect(self._job_clicked); self.jobs.setWordWrap(True)
         self.jobs.setTextElideMode(Qt.ElideRight); ll.addWidget(self.jobs)
+        self.jobs.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.jobs.customContextMenuRequested.connect(self._jobs_menu)
+        cb = QPushButton(tr("jobs_clear")); cb.clicked.connect(self.clear_jobs); ll.addWidget(cb)
+        hint = QLabel(tr("jobs_hint")); hint.setWordWrap(True); hint.setStyleSheet("color:gray; font-size:11px"); ll.addWidget(hint)
 
         # right: pages
         self.pages = QStackedWidget()
@@ -60,6 +66,8 @@ class MainWindow(QMainWindow):
 
         split = QSplitter(); split.addWidget(left); split.addWidget(self.pages); split.setSizes([260, 790])
         self.setCentralWidget(split)
+        if not self.s.keep_history:
+            self._hide_all_jobs()
         self.refresh_jobs()
         if not Tools().setup_done:
             self.show_setup()
@@ -255,6 +263,7 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout()
         self.q_api = QPushButton(tr("q_fill_api")); self.q_api.clicked.connect(self.quotes_api); row.addWidget(self.q_api)
         self.q_copy = QPushButton(tr("q_copy")); self.q_copy.clicked.connect(self.quotes_copy); row.addWidget(self.q_copy)
+        b = QPushButton(tr("q_insert")); b.clicked.connect(self.quotes_insert); row.addWidget(b)
         b = QPushButton(tr("q_skip")); b.clicked.connect(self.quotes_skip); row.addWidget(b)
         lay.addLayout(row)
         self.q_paste = QPlainTextEdit(); self.q_paste.setPlaceholderText(tr("paste_here")); self.q_paste.setMaximumHeight(130)
@@ -265,7 +274,7 @@ class MainWindow(QMainWindow):
     def _output_step(self) -> QWidget:
         w = QWidget(); lay = QVBoxLayout(w)
         for key, fn in (("make_soft", self.make_soft), ("make_hard", self.make_hard), ("make_bi_hard", self.make_bi_hard),
-                        ("make_bi_srt", self.make_bi_srt), ("style", self.open_settings),
+                        ("make_bi_srt", self.make_bi_srt), ("edit_btn", self.edit_translation), ("style", self.open_settings),
                         ("open_srt", lambda: self.job and open_path(self.job.target_srt))):
             b = QPushButton(tr(key)); b.setMinimumHeight(34); b.clicked.connect(fn); lay.addWidget(b)
         self.out_msg = QLabel(); self.out_msg.setWordWrap(True); lay.addWidget(self.out_msg)
@@ -275,10 +284,57 @@ class MainWindow(QMainWindow):
     # ================================================================== jobs
     def refresh_jobs(self):
         self.jobs.clear()
+        hidden = set(self.s.hidden_jobs or [])
         for j in list_jobs(self.s.jobs_path()):
+            if j.folder in hidden and not (self.job and self.job.folder == j.folder):
+                continue
             it = QListWidgetItem(f"{j.name}\n   {tr('st_' + j.state)}")
             it.setData(Qt.UserRole, j.folder)
             self.jobs.addItem(it)
+
+    def _hide_all_jobs(self):
+        self.s.hidden_jobs = sorted(set(self.s.hidden_jobs or []) | {j.folder for j in list_jobs(self.s.jobs_path())})
+        self.s.save()
+
+    def _jobs_menu(self, pos):
+        item = self.jobs.itemAt(pos)
+        if not item or self.busy:
+            return
+        folder = item.data(Qt.UserRole)
+        m = QMenu(self)
+        a_open = m.addAction(tr("open_folder"))
+        a_hide = m.addAction(tr("jobs_remove"))
+        a_del = m.addAction(tr("jobs_delete"))
+        act = m.exec(self.jobs.mapToGlobal(pos))
+        if act == a_open:
+            open_path(Path(folder))
+        elif act == a_hide:
+            self._forget(folder)
+        elif act == a_del:
+            name = item.text().split("\n")[0]
+            if QMessageBox.question(self, tr("jobs_delete"), tr("jobs_delete_q", name)) == QMessageBox.Yes:
+                try:
+                    shutil.rmtree(folder)
+                except Exception as e:
+                    QMessageBox.warning(self, tr("error"), str(e))
+                self._forget(folder)
+
+    def _forget(self, folder: str):
+        self.s.hidden_jobs = sorted(set(self.s.hidden_jobs or []) | {folder})
+        self.s.save()
+        if self.job and self.job.folder == folder:
+            self.job = None
+            self.show_new()
+        self.refresh_jobs()
+
+    def clear_jobs(self):
+        if self.busy:
+            return
+        if QMessageBox.question(self, tr("jobs_clear"), tr("jobs_clear_q")) == QMessageBox.Yes:
+            self._hide_all_jobs()
+            self.job = None
+            self.show_new()
+            self.refresh_jobs()
 
     def _job_clicked(self, item):
         if self.busy:
@@ -489,6 +545,12 @@ class MainWindow(QMainWindow):
         self.q_paste.clear()
         self.open_job(Job.load(self.job.folder)); self.refresh_jobs()
 
+    def quotes_insert(self):
+        if not self._save_quotes():
+            QMessageBox.information(self, "", tr("q_none")); return
+        self._translator().place_all_as_is()
+        self.open_job(Job.load(self.job.folder)); self.refresh_jobs()
+
     def quotes_skip(self):
         self._save_quotes()
         self._translator().leave_quotes_as_is()
@@ -503,7 +565,24 @@ class MainWindow(QMainWindow):
             return out
         self._run(task, self.job, then=lambda out: self.out_msg.setText(tr("made", Path(out).name)))
 
+    def _fonts_ok(self, families: list[str]) -> bool:
+        text = " ".join(c.text for c in read_srt(self.job.target_srt)) if self.job.target_srt.exists() else ""
+        probs = []
+        for fam in dict.fromkeys(families):
+            probs += fonts.check(fam, text)
+        if not probs:
+            return True
+        lines = []
+        for p in probs:
+            kind, _, rest = p.partition(":")
+            fam, _, chars = rest.partition(":")
+            lines.append(tr(kind, fam, chars))
+        return QMessageBox.question(self, tr("font_title"), "\n\n".join(lines) + "\n\n" + tr("font_continue")) == QMessageBox.Yes
+
     def make_hard(self):
+        if not self._fonts_ok([self.s.hardsub.font]):
+            return
+
         def task(job, log, progress, cancel):
             out = output.hard(job, Tools(log, progress), self.s.hardsub, progress)
             job.note(f"created {out.name}"); job.set_state("done")
@@ -511,6 +590,9 @@ class MainWindow(QMainWindow):
         self._run(task, self.job, then=lambda out: self.out_msg.setText(tr("made", Path(out).name)))
 
     def make_bi_hard(self):
+        if not self._fonts_ok([self.s.hardsub.font]):
+            return
+
         def task(job, log, progress, cancel):
             out = output.hard_bilingual(job, Tools(log, progress), self.s.hardsub, self.s.bilingual, progress)
             job.note(f"created {out.name}"); job.set_state("done")
@@ -521,6 +603,15 @@ class MainWindow(QMainWindow):
         out = output.bilingual_srt(self.job)
         self.job.note(f"created {out.name}")
         self.out_msg.setText(tr("made", out.name))
+
+    def edit_translation(self):
+        if not self.job or self.busy:
+            return
+        d = EditDialog(self.job, self)
+        if d.exec():
+            n = d.save()
+            self.out_msg.setText(tr("edit_saved", n))
+            self.open_job(Job.load(self.job.folder)); self.refresh_jobs()
 
     # ================================================================== menu
     def open_settings(self):

@@ -11,7 +11,7 @@ KEYRING_SERVICE = "SubBridge"
 
 @dataclass
 class HardsubStyle:
-    font: str = "Vazirmatn"
+    font: str = "Vazirmatn Medium"   # built into the app (resources/fonts)
     size: int = 20
     text_color: str = "#FFFFFF"
     box: bool = True
@@ -48,6 +48,10 @@ class Settings:
     api_base: str = ""                  # OpenAI-compatible base URL (OpenAI, OpenRouter, Gemini, Ollama...)
     batch_lines: int = 150
     protect_quotes: bool = False        # mark passages read word for word, to insert their official translation
+    references: dict = field(default_factory=dict)   # target language -> file of official translations (REF|text)
+    keep_history: bool = True           # show earlier jobs in the side list
+    hidden_jobs: list = field(default_factory=list)  # job folders removed from the list (files kept)
+    font_v: int = 0                     # one-time font migration marker
     hardsub: HardsubStyle = field(default_factory=HardsubStyle)
     bilingual: BilingualStyle = field(default_factory=BilingualStyle)
 
@@ -74,7 +78,17 @@ class Settings:
                 s.bilingual = BilingualStyle(**{k: v for k, v in bs.items() if k in BilingualStyle.__dataclass_fields__})
             except Exception:
                 pass
+        if s.font_v < 1:
+            # 0.4.0: Persian subtitles default to the built-in Vazirmatn Medium (renders Persian reliably)
+            if s.target_lang == "fa" or s.hardsub.font in ("Vazirmatn", ""):
+                s.hardsub.font = "Vazirmatn Medium"
+            s.font_v = 1
+            if p.exists():
+                s.save()
         return s
+
+    def reference_file(self, lang: str) -> str:
+        return (self.references or {}).get(lang, "")
 
     def save(self) -> None:
         paths.settings_path().write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")

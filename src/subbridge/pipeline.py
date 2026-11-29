@@ -42,6 +42,10 @@ def prepare(source: str, name: str, settings: Settings, log: Log, progress: Prog
         return job
     log("No existing subtitles - recognizing speech")
     wav = extract_audio(job, tools, settings.audio_cleanup)
+    desc = {"off": "off", "light": "light (filters + volume levelling)",
+            "strong": "strong (filters + noise reduction + volume levelling)"}.get(settings.audio_cleanup, settings.audio_cleanup)
+    log(f"Audio cleanup before speech recognition: {desc}")
+    job.note(f"audio cleanup: {settings.audio_cleanup}")
     try:
         tr = Transcriber(tools, settings.whisper_model, log, progress, cancel)
         cues, lang, secs = tr.run(wav, job.spoken_lang)

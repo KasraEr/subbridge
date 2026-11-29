@@ -19,6 +19,37 @@ class Cancelled(Exception):
     pass
 
 
+def find_gaps(speech: list[tuple[float, float]], covered: list[tuple[float, float]],
+              min_len: float = 2.0, pad: float = 0.3) -> list[tuple[float, float]]:
+    """Parts of the speech regions (seconds) not covered by any transcribed segment, at least min_len long."""
+    cov = sorted((max(0.0, a - pad), b + pad) for a, b in covered)
+    merged: list[list[float]] = []
+    for a, b in cov:
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    out = []
+    for a, b in speech:
+        cur = a
+        for ca, cb in merged:
+            if cb <= cur or ca >= b:
+                continue
+            if ca > cur:
+                out.append((cur, ca))
+            cur = max(cur, cb)
+        if cur < b:
+            out.append((cur, b))
+    # join pieces split only by short pauses
+    joined: list[list[float]] = []
+    for a, b in out:
+        if joined and a - joined[-1][1] < 0.8:
+            joined[-1][1] = b
+        else:
+            joined.append([a, b])
+    return [(a, b) for a, b in joined if b - a >= min_len]
+
+
 def load_audio(tools: Tools, wav: Path):
     import numpy as np
     import subprocess
@@ -112,6 +143,7 @@ class Transcriber:
                         raise Cancelled()
                     segs.append(Segment(s.start, s.end, s.text, [Word(w.start, w.end, w.word) for w in (s.words or [])]))
                     self.progress(min(s.end / dur, 1.0) if dur else -1, s.text.strip()[:70])
+                segs = self._fill_gaps(model, audio, segs, lang)
                 self.used = f"faster-whisper {self.model} {device}/{ctype}"
                 return segs, lang
             except Cancelled:
@@ -120,6 +152,42 @@ class Transcriber:
                 last = e
                 self.log(f"{device}/{ctype} did not work: {str(e).splitlines()[0][:160]}")
         raise RuntimeError(f"speech recognition failed: {last}")
+
+    def _fill_gaps(self, model, audio, segs: list, lang: str) -> list:
+        """Whisper sometimes skips a stretch of clear speech (it judges a window as silent and jumps ahead).
+        Finds speech (voice activity) that has no words and transcribes those stretches again on their own."""
+        try:
+            from faster_whisper.vad import VadOptions, get_speech_timestamps
+            speech = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=500))
+        except Exception as e:
+            self.log(f"gap check skipped: {e}")
+            return segs
+        gaps = find_gaps([(s["start"] / SR, s["end"] / SR) for s in speech], [(s.start, s.end) for s in segs])
+        if not gaps:
+            return segs
+        self.log(f"Checking {len(gaps)} stretch(es) of speech that got no text ({sum(b - a for a, b in gaps):.0f} s)")
+        added = []
+        for a, b in gaps:
+            if self.cancel.is_set():
+                raise Cancelled()
+            lo, hi = max(0.0, a - 0.4), min(len(audio) / SR, b + 0.4)
+            chunk = audio[int(lo * SR):int(hi * SR)]
+            try:
+                it, _ = model.transcribe(chunk, language=lang, beam_size=5, vad_filter=False,
+                                         condition_on_previous_text=False, word_timestamps=True)
+                for s in it:
+                    if s.no_speech_prob > 0.6 and s.avg_logprob < -1.0:
+                        continue
+                    words = [Word(w.start + lo, w.end + lo, w.word) for w in (s.words or [])
+                             if a - 0.3 <= w.start + lo and w.end + lo <= b + 0.3]
+                    if words:
+                        added.append(Segment(words[0].start, words[-1].end, "".join(w.word for w in words), words))
+            except Exception as e:
+                self.log(f"gap {a:.0f}-{b:.0f}s: {str(e)[:120]}")
+        if added:
+            self.log(f"Recovered {len(added)} missed passage(s): " +
+                     ", ".join(f"{int(s.start // 60)}:{int(s.start % 60):02}" for s in added[:12]))
+        return sorted(segs + added, key=lambda s: s.start)
 
     # ------------------------------------------------------------------ mlx (Apple Silicon)
     def _mlx(self, audio, language: str, dur: float):

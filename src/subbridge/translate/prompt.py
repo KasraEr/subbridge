@@ -12,7 +12,9 @@ LINE_RE = re.compile(r"^\s*(\d+)\s*[|｜]\s?(.*)$")
 QUOTE_RULE = """QUOTED PASSAGES: when a line contains a word-for-word reading of a passage from a published text
 (a book, a law, a classic text...) presented as that text itself, do NOT translate the quoted words.
 Put the marker ⟦Q:REF⟧ in their place, where REF identifies the passage if you can tell it (a chapter/section
-number, an article, a title), otherwise ⟦Q:?⟧. Use the same REF on every line of the same passage.
+number, an article, a title), otherwise ⟦Q:?⟧. For numbered texts write REF as chapter:section, or
+chapter:first-last for several consecutive sections (e.g. ⟦Q:39:1-3⟧), and include only the sections that are
+actually read. Use the same REF on every line of the same passage.
 Translate any other words on that line normally.
 Do not use the marker for paraphrases, summaries, explanations or mere references to a passage
 (the speaker's own words): translate those normally.

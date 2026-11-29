@@ -1,6 +1,7 @@
 """Runs a translation: in batches through an API, or as copy/paste parts for a chat window."""
 from __future__ import annotations
 
+import re
 import threading
 
 from ..job import Job, Quote
@@ -8,6 +9,7 @@ from ..settings import Settings
 from ..srt import Cue, read_srt, write_srt
 from ..util import Log, Progress
 from . import api
+from .reference import Reference, spread
 from .prompt import QUOTE_RE, manual_prompt, parse_lines, quote_prompt, system_prompt, user_prompt
 from .rules import load_rules
 
@@ -100,6 +102,15 @@ class Translator:
     # ------------------------------------------------------------------ quoted passages
     def after_translation(self) -> None:
         quotes = self.find_quotes()
+        filled = self.fill_from_reference(quotes)
+        if filled:
+            self.log(f"{filled} quoted passage(s) filled in from the reference file")
+            self.job.note(f"{filled} quoted passage(s) filled in from the reference file")
+            left = self.find_quotes()
+            done_refs = {(q.ref, tuple(q.lines)): q.official for q in quotes}
+            for q in left:
+                q.official = q.official or done_refs.get((q.ref, tuple(q.lines)), "")
+            quotes = left
         self.job.quotes = [q.__dict__ for q in quotes]
         if quotes:
             self.job.set_state("quotes")
@@ -125,6 +136,41 @@ class Translator:
         for q in quotes:
             q.official = old.get((q.ref, tuple(q.lines)), "")
         return quotes
+
+    def fill_from_reference(self, quotes: list[Quote]) -> int:
+        """Inserts official texts found in the user's reference file (Settings) into the marked lines."""
+        ref = Reference(self.s.reference_file(self.job.target_lang))
+        if not len(ref):
+            return 0
+        n = 0
+        for q in quotes:
+            q.official = q.official or ref.lookup(q.ref)
+            if q.official and self.place(q):
+                n += 1
+        if n:
+            self.job.save()
+        return n
+
+    def place(self, q: Quote) -> bool:
+        """Puts an official text in place of the markers of one passage, split over its lines."""
+        d = self.done
+        lines = [n for n in q.lines if QUOTE_RE.search(d.get(n, ""))]
+        if not lines or not q.official.strip():
+            return False
+        parts = spread(q.official.strip(), [self.cues[n - 1].text for n in lines])
+        for n, part in zip(lines, parts):
+            t = QUOTE_RE.sub(lambda m: part, d[n], count=1)
+            t = re.sub(r"\s+", " ", QUOTE_RE.sub("", t)).strip()
+            self.job.translations[str(n)] = t or part or "…"
+        return True
+
+    def place_all_as_is(self) -> None:
+        """Manual choice: inserts every official text typed in the table without asking a model."""
+        for q in self.job.quote_objs():
+            if q.official.strip():
+                self.place(q)
+        self.job.save()
+        self.check_quotes_done()
 
     def quote_prompts(self) -> list[tuple[int, str]]:
         """(index, prompt) for every passage that has an official translation but still has markers."""

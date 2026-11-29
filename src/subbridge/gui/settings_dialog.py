@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from PySide6.QtGui import QColor, QFont
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFontComboBox,
+from PySide6.QtGui import QColor, QFontDatabase
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -28,6 +28,20 @@ class ColorButton(QPushButton):
             self.set(c.name())
 
 
+BUILT_IN_FONTS = ["Vazirmatn Medium"]
+
+
+def font_picker(current: str) -> QComboBox:
+    """Editable list of fonts. Weight names can be typed too (e.g. "Estedad Medium"); the built-in
+    Vazirmatn Medium comes first."""
+    c = QComboBox()
+    c.setEditable(True)
+    names = BUILT_IN_FONTS + [f for f in QFontDatabase.families() if f not in BUILT_IN_FONTS]
+    c.addItems(names)
+    c.setCurrentText(current)
+    return c
+
+
 class SettingsDialog(QDialog):
     def __init__(self, s: Settings, parent=None):
         super().__init__(parent)
@@ -51,6 +65,8 @@ class SettingsDialog(QDialog):
         row = QHBoxLayout(); row.addWidget(self.jobs); row.addWidget(b)
         f.addRow(tr("s_jobs_dir"), row)
         self.recheck = False
+        self.keep = QCheckBox(tr("s_keep_history")); self.keep.setChecked(s.keep_history)
+        f.addRow(self.keep)
         rb = QPushButton(tr("recheck")); rb.clicked.connect(self._recheck)
         f.addRow(rb)
         tabs.addTab(g, tr("s_general"))
@@ -86,13 +102,18 @@ class SettingsDialog(QDialog):
         f.addRow(tr("s_base"), self.base)
         self.protect = QCheckBox(tr("s_protect")); self.protect.setChecked(s.protect_quotes)
         f.addRow(self.protect)
+        self.ref = QLineEdit(s.reference_file(s.target_lang)); self.ref.setPlaceholderText(tr("s_ref_none"))
+        rb2 = QPushButton("…"); rb2.clicked.connect(self._pick_ref)
+        row2 = QHBoxLayout(); row2.addWidget(self.ref); row2.addWidget(rb2)
+        f.addRow(tr("s_ref"), row2)
+        rh = QLabel(tr("s_ref_help")); rh.setWordWrap(True); rh.setStyleSheet("color:gray"); f.addRow(rh)
         tabs.addTab(t, tr("s_translation"))
         self._provider_changed()
 
         # ---- burned-in subtitles
         st = s.hardsub
         h = QWidget(); f = QFormLayout(h)
-        self.font = QFontComboBox(); self.font.setCurrentFont(QFont(st.font))
+        self.font = font_picker(st.font)
         f.addRow(tr("s_font"), self.font)
         self.size = QSpinBox(); self.size.setRange(8, 80); self.size.setValue(st.size)
         f.addRow(tr("s_size"), self.size)
@@ -116,7 +137,7 @@ class SettingsDialog(QDialog):
         self.bi_pos.addItem(tr("s_bi_top"), "top"); self.bi_pos.addItem(tr("s_bi_stack"), "stack")
         self.bi_pos.setCurrentIndex(max(0, self.bi_pos.findData(bs.position)))
         f.addRow(tr("s_bi_pos"), self.bi_pos)
-        self.bi_font = QFontComboBox(); self.bi_font.setCurrentFont(QFont(bs.font)); f.addRow(tr("s_font"), self.bi_font)
+        self.bi_font = font_picker(bs.font); f.addRow(tr("s_font"), self.bi_font)
         self.bi_size = QSpinBox(); self.bi_size.setRange(8, 80); self.bi_size.setValue(bs.size); f.addRow(tr("s_size"), self.bi_size)
         self.bi_color = ColorButton(bs.text_color); f.addRow(tr("s_text_color"), self.bi_color)
         self.bi_box = QCheckBox(); self.bi_box.setChecked(bs.box); f.addRow(tr("s_box"), self.bi_box)
@@ -145,6 +166,11 @@ class SettingsDialog(QDialog):
         if d:
             self.jobs.setText(d)
 
+    def _pick_ref(self):
+        f, _ = QFileDialog.getOpenFileName(self, tr("s_ref"), self.ref.text() or "", "Text (*.txt *.tsv);;*")
+        if f:
+            self.ref.setText(f)
+
     def _provider_changed(self):
         p = self.provider.currentData()
         api = p != "manual"
@@ -166,10 +192,17 @@ class SettingsDialog(QDialog):
         s.api_model = self.api_model.text().strip()
         s.api_base = self.base.text().strip()
         s.protect_quotes = self.protect.isChecked()
+        s.keep_history = self.keep.isChecked()
+        refs = dict(s.references or {})
+        if self.ref.text().strip():
+            refs[s.target_lang] = self.ref.text().strip()
+        else:
+            refs.pop(s.target_lang, None)
+        s.references = refs
         if s.provider != "manual":
             s.set_api_key(self.key.text().strip())
         st = s.hardsub
-        st.font = self.font.currentFont().family()
+        st.font = self.font.currentText().strip() or "Vazirmatn Medium"
         st.size = self.size.value()
         st.text_color = self.text_color.color
         st.box = self.box.isChecked()
@@ -178,7 +211,7 @@ class SettingsDialog(QDialog):
         st.margin_v = self.margin.value()
         bs = s.bilingual
         bs.position = self.bi_pos.currentData()
-        bs.font = self.bi_font.currentFont().family()
+        bs.font = self.bi_font.currentText().strip() or "Arial"
         bs.size = self.bi_size.value()
         bs.text_color = self.bi_color.color
         bs.box = self.bi_box.isChecked()

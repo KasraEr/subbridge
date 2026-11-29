@@ -15,12 +15,16 @@
 
 - **Link or file** — YouTube and the many sites yt-dlp supports, or any local video/audio file (MP4, MKV, MOV, AVI, WebM, MP3, WAV…).
 - **Existing subtitles first** — human-made YouTube subtitles or a text subtitle track inside the file; speech recognition only when needed.
-- **Fast, accurate speech recognition** — faster-whisper on NVIDIA GPUs, with a CPU fallback. Language detection samples the whole recording, not just the first 30 seconds.
+- **Fast, accurate speech recognition** — faster-whisper on NVIDIA GPUs, with a CPU fallback. Language detection samples the whole recording, not just the first 30 seconds. Stretches of speech that Whisper skips are found and transcribed again.
 - **Subtitle-sized lines** with word-level timing.
 - **Translation your way** — Claude API, any OpenAI-compatible API (OpenAI, OpenRouter, Gemini, a local Ollama…), or manual copy/paste with any chat.
 - **Your own translation rules** per target language (terms, names, style), e.g. `machine learning → یادگیری ماشین`.
-- **Quoted passages** (optional) — when a speaker reads a passage word for word from a published text (a book, a law…), it can be marked instead of translated and filled in with the official translation you paste.
-- **Burned-in subtitles** with any installed font (including fonts installed only for your Windows user), text/box colors and opacity.
+- **Quoted passages** (optional) — when a speaker reads a passage word for word from a published text (a book, a law…), it can be marked instead of translated and filled in with the official translation you paste, or automatically from your own reference file.
+- **Edit after translating** — fix any line in a table, or paste corrected `N|text` lines, then make the video again.
+- **Burned-in subtitles** with any installed font (including fonts installed only for your Windows user), text/box colors and opacity. Right-to-left text keeps its punctuation, numbers and brackets in place, and the font is checked before a long burn.
+- **Persian font built in** — Persian subtitles use **Vazirmatn Medium** by default. It is included with SubBridge, so Persian displays correctly even on computers without a Persian font. Any other font can be chosen in Settings.
+- **Bilingual subtitles** — original and translation together (burned in, or as one .srt), and the original as a second selectable track.
+- **Tidy job list** — right-click to remove a video from the list or delete it with its files; or turn the list off in Settings.
 - **English and Persian interface** (English by default; Persian in Settings, right-to-left). Target language selectable (default Persian).
 
 ## Install
@@ -62,6 +66,10 @@ Windows Credential Manager). For Ollama use the address `http://localhost:11434/
 
 **Rules:** menu *Translation rules* — one rule per line, kept per target language.
 
+**Reference translations (optional):** Settings → Translation → *Reference translations* — a UTF-8 text file you keep on
+your computer with one official translation per line, `REF|text` (for example `2:255|...`). Numbered references also
+match ranges such as `39:1-3`. Passages that the model marks with a matching reference are filled in automatically.
+
 **Quoted passages:** turn on in Settings → Translation. After translation, a table lists each marked passage with its
 reference, time and original text. Paste the official translation; SubBridge places it on the right lines
 (automatically with an API, or with one more copy/paste in manual mode).
@@ -93,6 +101,7 @@ sites you use.
 
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) · [OpenAI Whisper](https://github.com/openai/whisper) ·
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org) ([BtbN builds](https://github.com/BtbN/FFmpeg-Builds)) ·
-[Deno](https://deno.com) · [PySide6](https://doc.qt.io/qtforpython/)
+[Deno](https://deno.com) · [PySide6](https://doc.qt.io/qtforpython/) ·
+[Vazirmatn](https://github.com/rastikerdar/vazirmatn) font by Saber Rastikerdar (SIL Open Font License 1.1, included)
 
 MIT License.

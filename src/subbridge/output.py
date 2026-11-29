@@ -11,8 +11,31 @@ from .job import Job
 from .settings import BilingualStyle, HardsubStyle
 from .srt import Cue, fmt_ts, read_srt, write_srt
 from .tools import Tools
-from .translate.languages import iso3, name
+from .translate.languages import LANGS, iso3, name
 from .util import Progress, popen, run_quiet
+
+
+RLE, PDF = "\u202b", "\u202c"   # right-to-left embedding: keeps punctuation, numbers and brackets in place
+
+
+def is_rtl(lang: str) -> bool:
+    v = LANGS.get(lang)
+    return bool(v and len(v) > 3 and v[3])
+
+
+def rtl_text(text: str) -> str:
+    """Marks every line of a right-to-left subtitle so players lay it out right to left even when it starts
+    or ends with a number, a bracket or punctuation."""
+    return "\n".join(f"{RLE}{ln}{PDF}" if ln.strip() else ln for ln in text.split("\n"))
+
+
+def _player_srt(job: Job) -> Path:
+    """Copy of the translation for players (right-to-left marks added for RTL languages)."""
+    if not is_rtl(job.target_lang):
+        return job.target_srt
+    tmp = job.path / "_player.srt"
+    write_srt(tmp, [Cue(c.start, c.end, rtl_text(c.text)) for c in read_srt(job.target_srt)], bom=True)
+    return tmp
 
 
 def soft(job: Job, tools: Tools) -> Path:
@@ -23,7 +46,8 @@ def soft(job: Job, tools: Tools) -> Path:
     codec = "mov_text" if ext == ".mp4" else "srt"
     tmp = out.with_name("_tmp" + ext)
     src_lang = job.spoken_lang or "en"
-    cmd = [tools.ffmpeg(), "-y", "-v", "error", "-i", job.video_path, "-sub_charenc", "UTF-8", "-i", job.target_srt]
+    tsrt = _player_srt(job)
+    cmd = [tools.ffmpeg(), "-y", "-v", "error", "-i", job.video_path, "-sub_charenc", "UTF-8", "-i", tsrt]
     has_src = job.source_srt.exists()
     if has_src:
         cmd += ["-sub_charenc", "UTF-8", "-i", job.source_srt]
@@ -36,6 +60,8 @@ def soft(job: Job, tools: Tools) -> Path:
                 "-disposition:s:1", "0"]
     cmd += [tmp]
     r = run_quiet(cmd, timeout=3600)
+    if tsrt != job.target_srt:
+        tsrt.unlink(missing_ok=True)
     if r.returncode != 0 or not tmp.exists():
         tmp.unlink(missing_ok=True)
         raise RuntimeError("could not add the subtitles: " + (r.stdout + r.stderr)[-500:])
@@ -53,7 +79,7 @@ def _ass_color(hex_color: str, opacity: int = 100) -> str:
 
 def style_string(st: HardsubStyle, font_family: str) -> str:
     parts = [f"FontName={font_family}", f"FontSize={st.size}", f"PrimaryColour={_ass_color(st.text_color)}",
-             f"MarginV={st.margin_v}", "Shadow=0"]
+             f"MarginV={st.margin_v}", "Shadow=0", "Encoding=-1"]   # -1: libass works out the text direction itself
     if st.box:
         c = _ass_color(st.box_color, st.box_opacity)
         parts += ["BorderStyle=3", f"OutlineColour={c}", f"BackColour={c}", f"Outline={st.outline}"]
@@ -62,39 +88,7 @@ def style_string(st: HardsubStyle, font_family: str) -> str:
     return ",".join(parts)
 
 
-def find_font_file(family: str) -> Path | None:
-    """Locates the font file so it can be handed to ffmpeg directly
-    (fonts installed only for the current Windows user are often invisible to ffmpeg)."""
-    want = family.lower().replace(" ", "")
-    if sys.platform == "win32":
-        import winreg
-        for root, key in ((winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts"),
-                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts")):
-            try:
-                with winreg.OpenKey(root, key) as k:
-                    i = 0
-                    while True:
-                        try:
-                            n, v, _ = winreg.EnumValue(k, i)
-                        except OSError:
-                            break
-                        i += 1
-                        label = re.sub(r"\s*\(.*\)$", "", n).lower().replace(" ", "")
-                        if label == want or label == want + "regular":
-                            p = Path(v) if os.path.isabs(v) else Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / v
-                            if p.exists():
-                                return p
-            except OSError:
-                pass
-        return None
-    dirs = [Path.home() / "Library/Fonts", Path("/Library/Fonts"), Path("/System/Library/Fonts"),
-            Path.home() / ".fonts", Path.home() / ".local/share/fonts", Path("/usr/share/fonts")]
-    for d in dirs:
-        if d.exists():
-            for f in d.rglob("*"):
-                if f.suffix.lower() in (".ttf", ".otf") and f.stem.lower().replace("-", "").replace(" ", "") in (want, want + "regular"):
-                    return f
-    return None
+from .fonts import find_font_file  # noqa: E402  (kept importable from here)
 
 
 def _ass_time(t: float) -> str:
@@ -117,7 +111,7 @@ def _ass_style(name_: str, font: str, size: int, color: str, box: bool, box_colo
     else:
         border, oc, back, ol = 1, "&H00000000", "&H00000000", max(1, outline // 3)
     return (f"Style: {name_},{font},{size},{_ass_color(color)},{_ass_color(color)},{oc},{back},0,0,0,0,100,100,0,0,"
-            f"{border},{ol},0,{alignment},20,20,{margin_v},1")
+            f"{border},{ol},0,{alignment},20,20,{margin_v},-1")
 
 
 def bilingual_cues(job: Job) -> list[tuple[Cue, str]]:
@@ -129,7 +123,8 @@ def bilingual_cues(job: Job) -> list[tuple[Cue, str]]:
 def bilingual_srt(job: Job) -> Path:
     """One subtitle file with both languages in every line (translation first, original under it)."""
     out = job.path / f"{job.name}.bilingual.srt"
-    write_srt(out, [Cue(c.start, c.end, f"{c.text}\n{src}".strip()) for c, src in bilingual_cues(job)], bom=True)
+    fix = rtl_text if is_rtl(job.target_lang) else (lambda t: t)
+    write_srt(out, [Cue(c.start, c.end, f"{fix(c.text)}\n{src}".strip()) for c, src in bilingual_cues(job)], bom=True)
     return out
 
 
